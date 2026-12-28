@@ -12,6 +12,7 @@ import 'package:ride_swg/features/mechanics/data/mechanic_model.dart';
 import 'package:ride_swg/features/mechanics/presentation/mechanics_directory_screen.dart';
 import 'package:ride_swg/features/mechanics/presentation/mechanic_detail_screen.dart';
 import 'package:ride_swg/features/mechanics/presentation/mechanic_portal_screen.dart';
+import 'package:ride_swg/features/scan/presentation/scan_screen.dart';
 import 'package:ride_swg/shared/widgets/main_shell.dart';
 
 final _rootNavigatorKey = GlobalKey<NavigatorState>();
@@ -55,6 +56,10 @@ final appRouter = GoRouter(
             final car = state.extra as CarModel?;
             return ModBuilderScreen(car: car);
           },
+        ),
+        GoRoute(
+          path: '/garage/scan',
+          builder: (context, state) => const ScanScreen(),
         ),
         GoRoute(
           path: '/garage/upload-car',

@@ -53,7 +53,7 @@ class _GarageScreenState extends ConsumerState<GarageScreen> {
       backgroundColor: AppColors.background,
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () async {
-          await context.push('/garage/upload-car');
+          await context.push('/garage/scan');
           if (context.mounted) {
             ref.read(garageProvider.notifier).fetchCars();
           }

@@ -1,0 +1,101 @@
+import 'dart:async';
+
+import 'package:ride_swg/core/service/service_client.dart';
+import 'package:ride_swg/features/capture/data/capture_photo.dart';
+
+enum ScanKind { car, part }
+
+enum ScanStatus { waiting, running, done, failed }
+
+/// Where a scanned part goes on a car. Names match `Spot` in the service's `fit.py`.
+enum PartSpot {
+  rear('Rear'),
+  roof('Roof'),
+  bonnet('Bonnet'),
+  front('Front'),
+  left('Left side'),
+  right('Right side');
+
+  const PartSpot(this.label);
+  final String label;
+}
+
+class Scan {
+  Scan.fromJson(Map<String, dynamic> j)
+      : id = j['id'] as String,
+        status = ScanStatus.values.byName(j['status'] as String),
+        stage = j['stage'] as String? ?? '',
+        progress = (j['progress'] as num?)?.toDouble() ?? 0,
+        modelUrl = j['model_url'] as String?,
+        paint = j['paint'] as String?,
+        error = j['error'] as String?,
+        warnings = (j['warnings'] as List? ?? const []).cast<String>();
+
+  final String id;
+  final ScanStatus status;
+  final String stage;
+  final double progress;
+  final String? modelUrl;
+
+  /// "#RRGGBB" as measured from the photos.
+  final String? paint;
+  final String? error;
+  final List<String> warnings;
+
+  String get stageLabel => switch (stage) {
+        'waiting' => 'Waiting for a free place',
+        'cutout' => 'Cutting out the background',
+        'cameras' => 'Working out where you stood',
+        'shape' => 'Carving the shape',
+        'colour' => 'Adding the colours',
+        _ => 'Finishing up',
+      };
+
+  /// The scan behind a saved link, or null if the link is something else.
+  static String? idFrom(String modelUrl) =>
+      RegExp(r'^/v1/scans/([0-9a-f]{32})/model\.glb$').firstMatch(modelUrl)?.group(1);
+}
+
+class ScanApi {
+  ScanApi([ServiceClient? client, this.pollEvery = const Duration(seconds: 2)]) : client = client ?? ServiceClient();
+
+  final ServiceClient client;
+  final Duration pollEvery;
+
+  Future<Scan> start(List<CapturePhoto> photos, ScanKind kind, {double? lengthM}) async => Scan.fromJson(
+        await client.upload('/v1/scans', photos: photos.files, fields: {
+          'slots': photos.slotsJson,
+          'kind': kind.name,
+          if (lengthM != null) 'length_m': '$lengthM',
+        }) as Map<String, dynamic>,
+      );
+
+  /// Reports until the scan is done or has failed. Short network drops are ignored.
+  Stream<Scan> follow(String id) async* {
+    var misses = 0;
+    while (true) {
+      try {
+        final scan = Scan.fromJson(await client.getJson('/v1/scans/$id') as Map<String, dynamic>);
+        misses = 0;
+        yield scan;
+        if (scan.status == ScanStatus.done || scan.status == ScanStatus.failed) return;
+      } on ServiceException catch (e) {
+        if (e.statusCode != null && e.statusCode! < 500 || ++misses >= 5) rethrow;
+      }
+      await Future<void>.delayed(pollEvery);
+    }
+  }
+
+  Future<void> delete(String id) => client.delete('/v1/scans/$id');
+
+  /// Returns a new model: the car with the part on it. The car itself is kept.
+  Future<Scan> addPart(String carId, String partId, PartSpot spot,
+          {double turnDeg = 0, double raiseCm = 0, double forwardCm = 0}) async =>
+      Scan.fromJson(await client.postJson('/v1/scans/$carId/parts', {
+        'part_id': partId,
+        'spot': spot.name,
+        'turn_deg': turnDeg,
+        'raise_cm': raiseCm,
+        'forward_cm': forwardCm,
+      }) as Map<String, dynamic>);
+}

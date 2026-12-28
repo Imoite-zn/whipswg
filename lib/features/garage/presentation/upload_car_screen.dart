@@ -196,6 +196,8 @@ class _UploadCarScreenState extends ConsumerState<UploadCarScreen>
             totalSteps: 3,
             isSubmitting: _isSubmitting,
             onNext: () {
+              // Only the page on screen can be checked, so check it before leaving.
+              if (!(_formKey.currentState?.validate() ?? false)) return;
               if (_currentStep < 2) {
                 _goToStep(_currentStep + 1);
               } else {

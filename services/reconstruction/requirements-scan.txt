@@ -1,0 +1,7 @@
+-r requirements.txt
+pycolmap==4.2.1
+scikit-image==0.26.0
+fast_simplification==0.2.0
+# Tests and benchmark: the made-up test car
+shapely==2.2.0
+mapbox_earcut==2.1.0

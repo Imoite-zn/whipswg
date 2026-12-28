@@ -53,9 +53,10 @@ async def read_photos(files: list[UploadFile], slots: str) -> list[Photo]:
 def create_app() -> FastAPI:
     app = FastAPI(title="RideSwg 3D service")
     origins = [o for o in os.environ.get("RECON_CORS_ORIGINS", "").split(",") if o]
-    # Without a list, only a browser on the developer's own machine may call.
+    # Localhost is always allowed: on phones, the 3D viewer's page is served from
+    # inside the phone itself. No cookies are used, so this gives nothing away.
     app.add_middleware(CORSMiddleware, allow_origins=origins, allow_methods=["*"], allow_headers=["*"],
-                       allow_origin_regex=None if origins else r"http://(localhost|127\.0\.0\.1)(:\d+)?")
+                       allow_origin_regex=r"http://(localhost|127\.0\.0\.1)(:\d+)?")
 
     @app.exception_handler(ReconstructionError)
     async def readable(_, exc):

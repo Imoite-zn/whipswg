@@ -1,23 +1,28 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
+import 'package:ride_swg/core/service/service_client.dart';
 import 'package:ride_swg/core/theme/app_theme.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
+import 'package:ride_swg/features/garage/data/garage_provider.dart';
 import 'package:ride_swg/features/mod_builder/data/mod_options_data.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/body_parts_selector.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/mechanic_spec_sheet_modal.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/paint_wrap_selector.dart';
+import 'package:ride_swg/features/scan/data/scan_api.dart';
+import 'package:ride_swg/features/scan/presentation/scan_viewer.dart';
 
-class ModBuilderScreen extends StatefulWidget {
+class ModBuilderScreen extends ConsumerStatefulWidget {
   const ModBuilderScreen({super.key, this.car});
 
   final CarModel? car;
 
   @override
-  State<ModBuilderScreen> createState() => _ModBuilderScreenState();
+  ConsumerState<ModBuilderScreen> createState() => _ModBuilderScreenState();
 }
 
-class _ModBuilderScreenState extends State<ModBuilderScreen>
+class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
     with SingleTickerProviderStateMixin {
   late final CarModel _car;
   late TabController _tabCtrl;
@@ -71,6 +76,37 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
     super.initState();
     _car = widget.car ?? CarModel.demo.first;
     _tabCtrl = TabController(length: 4, vsync: this);
+    if (_isScan) _selectedPaint = _paintNow();
+  }
+
+  bool get _isScan => Scan.idFrom(_car.modelUrl) != null;
+
+  /// A scanned car opens in its own colour, not in the demo one.
+  PaintColorOption _paintNow() {
+    final color = Color(0xFF000000 | int.parse(_car.colorHex.substring(1), radix: 16));
+    return PaintColorOption.curatedColors.firstWhere(
+      (p) => p.color == color,
+      orElse: () => PaintColorOption(
+        name: 'Current paint',
+        color: color,
+        finish: PaintFinish.gloss,
+        finishLabel: 'As it is now',
+        price: 0,
+        laborHours: 0,
+        filmType: 'No change',
+      ),
+    );
+  }
+
+  Future<void> _save() async {
+    if (_isScan) {
+      final hex = (_selectedPaint.color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
+      await ref.read(garageProvider.notifier).addCar(_car.copyWith(colorHex: '#$hex'));
+      if (!mounted) return;
+    }
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text('✅ Custom ${_car.fullName} build saved to your garage!')),
+    );
   }
 
   @override
@@ -204,13 +240,7 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
           _BottomActionBar(
             totalPrice: _totalBuildPrice,
             onPortToMechanic: _openMechanicSpecSheet,
-            onSave: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('✅ Custom ${_car.fullName} build saved to your garage!'),
-                ),
-              );
-            },
+            onSave: _save,
           ),
         ],
       ),
@@ -360,20 +390,33 @@ class _ModelViewerPanel extends StatelessWidget {
           ),
 
           // Interactive 3D Model
-          ModelViewer(
-            key: ValueKey('${car.id}_$cameraOrbit'),
-            src: car.modelUrl,
-            alt: car.fullName,
-            autoRotate: activeCameraIndex == 0,
-            cameraControls: true,
-            cameraOrbit: cameraOrbit,
-            shadowIntensity: 1.0,
-            shadowSoftness: 0.8,
-            exposure: 1.25,
-            backgroundColor: Colors.transparent,
-            autoPlay: true,
-            ar: false,
-          ),
+          if (Scan.idFrom(car.modelUrl) != null)
+            ScanViewer(
+              url: ServiceClient().resolve(car.modelUrl),
+              label: car.fullName,
+              orbit: cameraOrbit,
+              paintHex: '#${(paintOption.color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+              roughness: switch (paintOption.finish) {
+                PaintFinish.matte => 0.8,
+                PaintFinish.satin || PaintFinish.carbonWrap => 0.6,
+                _ => 0.35,
+              },
+            )
+          else
+            ModelViewer(
+              key: ValueKey('${car.id}_$cameraOrbit'),
+              src: car.modelUrl,
+              alt: car.fullName,
+              autoRotate: activeCameraIndex == 0,
+              cameraControls: true,
+              cameraOrbit: cameraOrbit,
+              shadowIntensity: 1.0,
+              shadowSoftness: 0.8,
+              exposure: 1.25,
+              backgroundColor: Colors.transparent,
+              autoPlay: true,
+              ar: false,
+            ),
 
           // Active wrap/paint badge
           Positioned(
