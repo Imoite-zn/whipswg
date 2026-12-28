@@ -6,6 +6,7 @@ Start here. Each guide opens with one plain sentence, then goes deeper.
 |---|---|
 | [Milestones](milestones.md) | What is done, what is next, what is risky |
 | [Two ways to get a 3D car](research/two-approaches.md) | Why there are two branches, and what else we considered |
+| [First comparison](research/comparison.md) | Scan and catalogue side by side, with numbers |
 | [Photo capture](photo-capture.md) | How photos get from the phone to the service |
 | [Catalogue builds](catalogue-builds.md) | How make, model and photos become a modified 3D car, and how models are stored |
 | [Setup](rideswg_setup.md) | The original app setup and Supabase |
