@@ -30,6 +30,7 @@ class Scan {
         modelUrl = j['model_url'] as String?,
         paint = j['paint'] as String?,
         error = j['error'] as String?,
+        correctedCar = (j['corrected'] as Map?)?['car'] as String?,
         warnings = (j['warnings'] as List? ?? const []).cast<String>();
 
   final String id;
@@ -41,6 +42,9 @@ class Scan {
   /// "#RRGGBB" as measured from the photos.
   final String? paint;
   final String? error;
+
+  /// The car whose real size corrected this scan, or null if we do not know it.
+  final String? correctedCar;
   final List<String> warnings;
 
   String get stageLabel => switch (stage) {
@@ -58,29 +62,38 @@ class Scan {
       RegExp(r'^/v1/scans/([0-9a-f]{32})/model\.glb$').firstMatch(modelUrl)?.group(1);
 }
 
+/// What the person says the car is. The service uses its real size to correct the scan.
+class CarIdentity {
+  const CarIdentity(this.make, this.model, this.year);
+  final String make, model;
+  final int? year;
+  Map<String, String> get fields => {'make': make, 'model': model, if (year != null) 'year': '$year'};
+}
+
 class ScanApi {
   ScanApi([ServiceClient? client, this.pollEvery = const Duration(seconds: 2)]) : client = client ?? ServiceClient();
 
   final ServiceClient client;
   final Duration pollEvery;
 
-  Future<Scan> start(List<CapturePhoto> photos, ScanKind kind, {double? lengthM}) async => Scan.fromJson(
+  Future<Scan> start(List<CapturePhoto> photos, ScanKind kind, {double? lengthM, CarIdentity? car}) async => Scan.fromJson(
         await client.upload('/v1/scans', photos: photos.files, fields: {
           'slots': photos.slotsJson,
           'kind': kind.name,
           if (lengthM != null) 'length_m': '$lengthM',
+          ...?car?.fields,
         }) as Map<String, dynamic>,
       );
 
   /// The service picks the still pictures it needs from the video.
   Future<Scan> startVideo(CaptureVideo video, ScanKind kind,
-          {double? lengthM, void Function(double done)? onProgress}) async =>
+          {double? lengthM, CarIdentity? car, void Function(double done)? onProgress}) async =>
       Scan.fromJson(await client.uploadVideo(
         '/v1/scans',
         stream: video.open(),
         length: video.bytes,
         name: video.name,
-        fields: {'kind': kind.name, if (lengthM != null) 'length_m': '$lengthM'},
+        fields: {'kind': kind.name, if (lengthM != null) 'length_m': '$lengthM', ...?car?.fields},
         onProgress: onProgress,
       ) as Map<String, dynamic>);
 

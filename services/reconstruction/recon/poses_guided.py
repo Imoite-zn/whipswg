@@ -42,8 +42,12 @@ def _camera(photo, az, el, dist, tx, ty) -> Camera:
     return Camera(cam.f, cam.cx, cam.cy, R, -R @ eye)
 
 
-def solve(photos, masks, kind: str):
-    """Returns the cameras and the half-size of the stand-in shape."""
+def solve(photos, masks, kind: str, true=None):
+    """Returns the cameras and the half-size of the stand-in shape.
+
+    `true` is the car's real width, height and length, if known. The stand-in
+    then has the right proportions from the start and only the cameras move.
+    """
     if any(p.slot not in SLOTS for p in photos):
         raise ReconstructionError("Guided photos need a position such as front or left.")
     if len({round(SLOTS[p.slot][0] / 45) for p in photos}) < 4:
@@ -56,9 +60,11 @@ def solve(photos, masks, kind: str):
     rects, priors = np.array(rects, float), np.array(priors)
     scale = np.array([max(r[1] - r[0], r[3] - r[2]) for r in rects])
     points = STAND_IN[kind]
-    start = np.array(BOX_START[kind])
+    start = np.array(BOX_START[kind]) if true is None else np.array(true) / true[2]
 
     def unpack(v):
+        if true is not None:
+            return start, v[2:].reshape(-1, 5)
         box = start * np.exp(v[:2].tolist() + [0.0]) if kind == "car" else start * np.exp([0.0, *v[:2]])
         return box, v[2:].reshape(-1, 5)
 

@@ -82,12 +82,15 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
       final typed = double.tryParse(_length.text.replaceAll(',', '.'));
       // Cars are asked for in metres, parts in centimetres.
       final lengthM = typed == null ? null : (_kind == ScanKind.car ? typed : typed / 100);
+      final car = _kind == ScanKind.part
+          ? null
+          : CarIdentity(_make.text.trim(), _model.text.trim(), int.tryParse(_year.text));
       final scan = _useVideo
-          ? await _api.startVideo(_video!, _kind, lengthM: lengthM, onProgress: (done) {
+          ? await _api.startVideo(_video!, _kind, lengthM: lengthM, car: car, onProgress: (done) {
               // Whole percents only, so the screen is not redrawn for every packet.
               if (mounted && (done * 100).floor() != ((_uploaded ?? -1) * 100).floor()) setState(() => _uploaded = done);
             })
-          : await _api.start(_photos, _kind, lengthM: lengthM);
+          : await _api.start(_photos, _kind, lengthM: lengthM, car: car);
       if (!mounted) return;
       setState(() {
         _scan = scan;
@@ -183,7 +186,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               _field(_make, 'Make', 'BMW'),
               _field(_model, 'Model', 'X7'),
               _field(_year, 'Year', '2024', whole: true),
-              _field(_length, 'Length in metres (optional)', '4.5', needed: false),
+              _field(_length, 'Length in metres, if you know it', '4.5', needed: false),
             ] else
               _field(_length, 'Longest side in centimetres', '120'),
             if (_kind == ScanKind.car) ...[
@@ -280,6 +283,16 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
           child: ListView(
             padding: const EdgeInsets.all(20),
             children: [
+              if (_kind == ScanKind.car)
+                Padding(
+                  padding: const EdgeInsets.only(bottom: 10),
+                  child: Text(
+                    _scan!.correctedCar != null
+                        ? 'Size and proportions corrected to a real ${_scan!.correctedCar}.'
+                        : 'Size and proportions come from your pictures alone.',
+                    style: AppTextStyles.bodyMedium,
+                  ),
+                ),
               for (final w in _scan!.warnings)
                 Padding(
                   padding: const EdgeInsets.only(bottom: 10),

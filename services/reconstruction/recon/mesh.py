@@ -79,3 +79,44 @@ def to_metres(mesh, length_m, front_known, kind):
     mesh.apply_scale(length_m / max(ext[0], ext[2]))
     lo, hi = mesh.bounds
     mesh.apply_translation([-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2])
+
+
+SPARE = 1.03  # leave a little to stretch back, so the cut is not a hard edge at the true size
+# How tall for its length a scan may look, against the real car, before we think
+# it is another car. Right cars measured 0.94 to 1.11 in our tests, and a coupe
+# entered as a large SUV 0.83 to 0.89.
+LOOKS_RIGHT = (0.9, 1.18)
+
+
+def looks_like(height, length, true) -> bool:
+    return LOOKS_RIGHT[0] <= height / length / (true[1] / true[2]) <= LOOKS_RIGHT[1]
+
+
+def body_size(mesh):
+    """Width, height and length of a car resting on y = 0, nose to +Z.
+
+    Mirrors sit above half the height. Makers leave them out of the width.
+    """
+    ext = mesh.extents
+    low = mesh.vertices[mesh.vertices[:, 1] < ext[1] / 2]
+    return np.array([np.ptp(low[:, 0]) if len(low) else ext[0], ext[1], ext[2]])
+
+
+def trim(mesh, half):
+    """Cuts off whatever sticks out of a box round the origin."""
+    mesh.vertices = np.clip(mesh.vertices, -half * SPARE, half * SPARE)
+
+
+def correct_size(mesh, true):
+    """Gives a car in its final frame its true width, height and length.
+
+    An outline can leave too much clay standing, never too little. So first cut
+    off what sticks out of the real car, and only then stretch the rest. Only
+    stretching gives the right size but squeezes the good parts too.
+    """
+    w, h, length = true
+    mesh.apply_scale(length / mesh.extents[2])
+    mesh.vertices = np.clip(mesh.vertices, [-w / 2 * SPARE, 0, -length], [w / 2 * SPARE, h * SPARE, length])
+    mesh.apply_scale(np.array(true) / body_size(mesh))
+    lo, hi = mesh.bounds
+    mesh.apply_translation([-(lo[0] + hi[0]) / 2, -lo[1], -(lo[2] + hi[2]) / 2])

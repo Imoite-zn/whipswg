@@ -79,7 +79,7 @@ void main() {
   tearDown(() => ScanViewer.standIn = null);
 
   Map<String, Object?> done(String id) =>
-      {'status': 'done', 'progress': 1.0, 'model_url': _url(id), 'paint': '#C81E1E', 'warnings': ['Roughly matches.']};
+      {'status': 'done', 'progress': 1.0, 'model_url': _url(id), 'paint': '#C81E1E', 'warnings': ['Roughly matches.'], 'corrected': {'car': 'BMW X7'}};
 
   test('the app and the service use the same headroom for paint', () {
     final python = File('services/reconstruction/recon/glb.py').readAsStringSync();
@@ -138,6 +138,10 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('viewer http://svc${_url(_carId)}'), findsOneWidget);
     expect(find.text('Roughly matches.'), findsOneWidget);
+    expect(find.text('Size and proportions corrected to a real BMW X7.'), findsOneWidget);
+    for (final (field, value) in [('make', 'BMW'), ('model', 'X7'), ('year', '2024')]) {
+      expect(service.upload, contains('name="$field"\r\n\r\n$value\r\n'), reason: 'they correct the scan');
+    }
     expect(service.upload, allOf(contains('name="video"; filename="walk.mp4"'), contains('\x01\x02\x03\x04\x05\x06')));
 
     await tester.tap(find.text('Add to garage'));

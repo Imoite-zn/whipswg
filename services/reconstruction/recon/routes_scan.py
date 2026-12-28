@@ -9,6 +9,7 @@ from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
+from . import car_sizes
 from .api import read_photos, save_video
 from .fit import Spot, fit
 from .jobs import Busy, Jobs
@@ -34,8 +35,13 @@ def _known(job_id: str) -> str:
 
 @router.post("", status_code=202)
 async def start(photos: list[UploadFile] = File([]), video: UploadFile | None = File(None), slots: str = Form("[]"),
-                kind: Literal["car", "part"] = Form("car"), length_m: float | None = Form(None, ge=0.02, le=20)):
-    """Send one walk-around video, or at least 4 photos."""
+                kind: Literal["car", "part"] = Form("car"), length_m: float | None = Form(None, ge=0.02, le=20),
+                make: str = Form("", max_length=60), model: str = Form("", max_length=60),
+                year: int | None = Form(None, ge=1880, le=2100)):
+    """Send one walk-around video, or at least 4 photos.
+
+    Make, model and year look up the car's real size, which corrects the scan.
+    """
     if video and photos:
         raise HTTPException(422, "Send a video or photos, not both.")
     opened, path = [], None
@@ -45,8 +51,11 @@ async def start(photos: list[UploadFile] = File([]), video: UploadFile | None = 
         opened = await read_photos(photos, slots)
         if len(opened) < 4:
             raise HTTPException(422, "Add at least 4 photos, from different sides.")
+    more = {}
+    if kind == "car" and (known := car_sizes.find(make, model, year)):
+        more["car"] = known
     try:
-        return jobs().start(opened, kind, length_m, path)
+        return jobs().start(opened, kind, length_m, path, **more)
     except Exception as exc:
         if path:
             path.unlink(missing_ok=True)

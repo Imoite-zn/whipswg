@@ -42,8 +42,11 @@ class Jobs:
             tmp.write_text(json.dumps(state))
             os.replace(tmp, path)
 
-    def start(self, photos, kind, length_m, video: Path | None = None) -> dict:
-        """Give photos, or the path of a video. A video that is accepted gets deleted after use."""
+    def start(self, photos, kind, length_m, video: Path | None = None, **more) -> dict:
+        """Give photos, or the path of a video. A video that is accepted gets deleted after use.
+
+        `more` goes to `reconstruct`.
+        """
         job_id = secrets.token_hex(16)  # also the key to the model link
         with self._lock:
             if sum(s["status"] in ("waiting", "running") for s in self._live.values()) >= MAX_WAITING:
@@ -51,10 +54,10 @@ class Jobs:
             self._live[job_id] = {"id": job_id, "status": "waiting", "stage": "waiting", "progress": 0.0, "kind": kind}
         (self.root / job_id).mkdir(parents=True)
         self._save(job_id)
-        self._pool.submit(self._work, job_id, photos, kind, length_m, video)
+        self._pool.submit(self._work, job_id, photos, kind, length_m, video, more)
         return self.get(job_id)
 
-    def _work(self, job_id, photos, kind, length_m, video):
+    def _work(self, job_id, photos, kind, length_m, video, more):
         try:
             if job_id not in self._live:
                 return
@@ -62,13 +65,13 @@ class Jobs:
             if video:
                 self._save(job_id, stage="video", progress=0.02)
                 photos = load_video(video)
-            r = self._run(photos, kind, length_m, progress=lambda stage, p: self._save(job_id, stage=stage, progress=round(p, 2)))
+            r = self._run(photos, kind, length_m, progress=lambda stage, p: self._save(job_id, stage=stage, progress=round(p, 2)), **more)
             with self._lock:
                 if job_id not in self._live:
                     return
                 (self.root / job_id / "model.glb").write_bytes(r.glb)
             self._save(job_id, status="done", stage="done", progress=1.0, model_url=f"/v1/scans/{job_id}/model.glb",
-                       method=r.method, photos_used=r.photos_used, agreement=round(r.agreement, 3), size_m=r.size_m, warnings=r.warnings, paint=r.paint)
+                       method=r.method, photos_used=r.photos_used, agreement=round(r.agreement, 3), size_m=r.size_m, warnings=r.warnings, paint=r.paint, corrected=r.corrected)
         except ReconstructionError as exc:
             self._save(job_id, status="failed", error=str(exc))
         except Exception:

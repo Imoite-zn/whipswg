@@ -12,6 +12,7 @@ import synth
 from recon import glb, hull, mesh as meshing, routes_scan
 from recon.api import create_app
 from recon.camera import Camera
+from recon.car_sizes import CarSize
 from recon.errors import ReconstructionError
 from recon.jobs import Jobs
 from recon.photos import Photo, load_photo
@@ -173,7 +174,7 @@ def test_scan_from_upload_to_model(client, tmp_path, monkeypatch):
     def run(photos, kind, length, progress):
         assert (len(photos), kind, length) == (4, "part", .6)
         progress("shape", .6)
-        return SimpleNamespace(glb=b"glTF...", method="guided", photos_used=4, agreement=.9, size_m=[1, 1, 1], warnings=["w"], paint=None)
+        return SimpleNamespace(corrected=None, glb=b"glTF...", method="guided", photos_used=4, agreement=.9, size_m=[1, 1, 1], warnings=["w"], paint=None)
 
     _use(monkeypatch, tmp_path, run)
     job = client.post("/v1/scans", files=_files(), data={"kind": "part", "length_m": ".6"})
@@ -287,3 +288,39 @@ def test_a_second_try_can_save_a_walk(monkeypatch):
     monkeypatch.setattr(pipeline, "_attempt", lambda p, m, strict: tries[strict])
     warnings = []
     assert pipeline._walkaround(film, film, warnings) == "good" and warnings == []
+
+
+COUPE = CarSize("Test Coupe", 4.5, 1.82, 1.32)
+
+
+def _scan_as(ring, car):
+    photos, masks = ring
+    todo = iter(masks)
+    return reconstruct(photos, "car", 9.9, segmenter=lambda _: next(todo), resolution=96, car=car)
+
+
+def test_make_and_model_correct_the_shape(ring, scanned):
+    r = _scan_as(ring, COUPE)
+    assert r.size_m == pytest.approx([1.82, 1.32, 4.5], abs=.05)  # not the 9.9 m that was typed
+    assert r.corrected["car"] == "Test Coupe" and r.corrected["size_before_m"][0] > 1.9
+    gap = lambda x: synth.shape_error(CAR, _load(x.glb).to_geometry(), 4000)[0]
+    assert gap(r) < .8 * gap(scanned[0])  # a better shape, not only better numbers
+
+
+def test_a_wrong_model_is_not_forced_on_the_scan(ring):
+    r = _scan_as(ring, CarSize("Tall Van", 4.8, 1.9, 2.1))
+    assert r.corrected is None and any("does not look like a Tall Van" in w for w in r.warnings)
+    assert r.size_m[2] == pytest.approx(9.9, abs=.05)  # the typed length, not the van's
+
+
+def test_the_scan_request_looks_the_car_up(client, tmp_path, monkeypatch):
+    seen = {}
+
+    def run(photos, kind, length_m, progress, **more):
+        seen.update(more)
+        raise ReconstructionError("stop")
+
+    _use(monkeypatch, tmp_path, run)
+    r = client.post("/v1/scans", files=_files(), data={"kind": "car", "make": "BMW", "model": "X7", "year": "2024"})
+    _finish(client, r.json())
+    assert seen["car"].box == (2.0, 1.835, 5.181)

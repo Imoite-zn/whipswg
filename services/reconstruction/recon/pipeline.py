@@ -5,6 +5,7 @@ from typing import Callable
 import numpy as np
 
 from . import glb as glb_file, hull, mesh as meshing, poses_guided, poses_sfm, segment
+from .car_sizes import CarSize
 from .errors import ReconstructionError
 from .reaim import reaim
 from .slots import SLOTS
@@ -26,6 +27,7 @@ class Result:
     faces: int
     warnings: list[str] = field(default_factory=list)
     paint: str | None = None  # "#RRGGBB", cars only
+    corrected: dict | None = None  # which car's real size was used, and the size before
 
 
 GOOD = 0.9  # a rough model from correct positions matches at least this well
@@ -99,7 +101,8 @@ def _walkaround(photos, masks, warnings):
 
 
 def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Progress = lambda s, p: None,
-                resolution=176) -> Result:
+                resolution=176, car: CarSize | None = None) -> Result:
+    """`car` is the real size of the car the person says this is. It corrects the scan."""
     progress("cutout", 0.05)
     segmenter = segmenter or segment.Segmenter()
     masks = []
@@ -110,6 +113,7 @@ def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Pro
     photos, masks = [g[0] for g in good], [g[1] for g in good]
 
     progress("cameras", 0.32)
+    fitted = False  # were the cameras placed using the real size?
     method, found = "walkaround", _walkaround(photos, masks, warnings)
     if found is None:
         method = "guided"
@@ -127,6 +131,9 @@ def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Pro
             )
         photos, masks = [a[0] for a in pairs], [a[1] for a in pairs]
         cams, half = poses_guided.solve(photos, masks, kind)
+        if car and meshing.looks_like(half[1], half[2], car.box):
+            cams, half = poses_guided.solve(photos, masks, kind, car.box)
+            fitted = True
         # The box rests on the ground, so its underside is the ground.
         ground, front = float(-half[1]), True
     else:
@@ -154,6 +161,21 @@ def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Pro
     progress("colour", 0.8)
     meshing.colour(shape, cams, photos, masks)
     progress("export", 0.95)
-    meshing.to_metres(shape, length_m or DEFAULT_LENGTH[kind], front, kind)
+    before = shape.copy() if fitted else shape
+    if fitted:
+        meshing.trim(shape, half)
+    length = car.length if car else length_m or DEFAULT_LENGTH[kind]
+    meshing.to_metres(shape, length, front, kind)
+    corrected = None
+    if car:
+        if fitted:
+            meshing.to_metres(before, length, front, kind)
+        was = meshing.body_size(before)
+        if fitted or (method == "walkaround" and meshing.looks_like(was[1], was[2], car.box)):
+            meshing.correct_size(shape, car.box)
+            corrected = {"car": car.name, "size_before_m": [round(float(x), 3) for x in was]}
+        else:
+            shape.apply_scale((length_m or DEFAULT_LENGTH[kind]) / shape.extents[2])  # not that car's length either
+            warnings.append(f"This does not look like a {car.name}, so the shape was left as scanned. Check the make and model.")
     glb, paint = glb_file.write(shape, kind)
-    return Result(glb, method, len(photos), score, [round(float(x), 3) for x in shape.extents], len(shape.faces), warnings, paint)
+    return Result(glb, method, len(photos), score, [round(float(x), 3) for x in shape.extents], len(shape.faces), warnings, paint, corrected)
