@@ -89,3 +89,14 @@ def test_token_is_enforced_when_set(client, monkeypatch):
     files = [("photos", ("x.jpg", jpeg()))]
     assert client.post("/echo", files=files).status_code == 401
     assert client.post("/echo", files=files, headers={"Authorization": "Bearer secret"}).status_code == 200
+
+
+def test_phone_viewer_may_load_models_in_production(monkeypatch):
+    monkeypatch.setenv("RECON_CORS_ORIGINS", "https://rideswg.example")
+    c = TestClient(api.create_app())
+
+    def allowed(origin):
+        return c.get("/health", headers={"Origin": origin}).headers.get("access-control-allow-origin")
+
+    assert allowed("http://127.0.0.1:43121") and allowed("https://rideswg.example")
+    assert allowed("https://evil.example") is None

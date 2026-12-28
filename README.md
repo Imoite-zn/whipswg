@@ -26,7 +26,7 @@ The 3D service (Python 3.12 or newer):
 ```bash
 cd services/reconstruction
 python -m venv .venv && . .venv/bin/activate
-pip install -r requirements.txt
+pip install -r requirements-catalogue.txt
 python scripts/fetch_models.py
 uvicorn recon.api:create_app --factory --port 8000
 ```

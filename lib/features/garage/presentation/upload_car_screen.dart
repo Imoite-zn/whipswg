@@ -27,7 +27,10 @@ const _kPresetColors = [
 // ─── Screen ───────────────────────────────────────────────────────────────────
 
 class UploadCarScreen extends ConsumerStatefulWidget {
-  const UploadCarScreen({super.key});
+  const UploadCarScreen({super.key, this.make = '', this.model = '', this.year = ''});
+
+  /// Already typed on the previous screen.
+  final String make, model, year;
 
   @override
   ConsumerState<UploadCarScreen> createState() => _UploadCarScreenState();
@@ -41,10 +44,10 @@ class _UploadCarScreenState extends ConsumerState<UploadCarScreen>
 
   // ── Form Fields ─────────────────────────────────────────────────────────────
   final _vinCtrl = TextEditingController();
-  final _makeCtrl = TextEditingController();
-  final _modelCtrl = TextEditingController();
+  late final _makeCtrl = TextEditingController(text: widget.make);
+  late final _modelCtrl = TextEditingController(text: widget.model);
   final _trimCtrl = TextEditingController();
-  final _yearCtrl = TextEditingController();
+  late final _yearCtrl = TextEditingController(text: widget.year);
   final _hpCtrl = TextEditingController();
   final _torqueCtrl = TextEditingController();
   final _weightCtrl = TextEditingController();
@@ -196,6 +199,9 @@ class _UploadCarScreenState extends ConsumerState<UploadCarScreen>
             totalSteps: 3,
             isSubmitting: _isSubmitting,
             onNext: () {
+              // Only the page on screen can be checked, so check it before
+              // leaving. Make and model are needed first.
+              if (!(_formKey.currentState?.validate() ?? false)) return;
               if (_currentStep < 2) {
                 _goToStep(_currentStep + 1);
               } else {

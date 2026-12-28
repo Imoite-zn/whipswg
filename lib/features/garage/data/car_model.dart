@@ -1,3 +1,5 @@
+import 'package:ride_swg/features/catalogue/data/build_spec.dart';
+
 class CarModel {
   const CarModel({
     required this.id,
@@ -14,6 +16,8 @@ class CarModel {
     this.drivetrain,
     this.multiAnglePhotos = const [],
     this.isCustomUpload = false,
+    this.baseModelId,
+    this.buildSpec,
   });
 
   final String id;
@@ -30,6 +34,11 @@ class CarModel {
   final String? drivetrain;
   final List<String> multiAnglePhotos;
   final bool isCustomUpload;
+
+  /// The catalogue model this car is based on, and what was changed on it.
+  /// Null for cars that do not come from the catalogue.
+  final String? baseModelId;
+  final BuildSpec? buildSpec;
 
   String get fullName => '$year $brand $name';
 
@@ -55,6 +64,10 @@ class CarModel {
       'drivetrain': drivetrain,
       'multi_angle_photos': multiAnglePhotos,
       'is_custom_upload': isCustomUpload,
+      // Left out when unused, so other cars still save on a database that has
+      // not had the car_catalogue migration yet.
+      if (baseModelId != null) 'base_model_id': baseModelId,
+      if (buildSpec != null) 'build_spec': buildSpec!.toJson(),
     };
   }
 
@@ -80,6 +93,8 @@ class CarModel {
               .toList() ??
           const [],
       isCustomUpload: map['is_custom_upload'] as bool? ?? map['isCustomUpload'] as bool? ?? true,
+      baseModelId: map['base_model_id'] as String?,
+      buildSpec: BuildSpec.fromJson(map['build_spec']),
     );
   }
 
@@ -98,6 +113,8 @@ class CarModel {
     String? drivetrain,
     List<String>? multiAnglePhotos,
     bool? isCustomUpload,
+    String? baseModelId,
+    BuildSpec? buildSpec,
   }) {
     return CarModel(
       id: id ?? this.id,
@@ -114,6 +131,8 @@ class CarModel {
       drivetrain: drivetrain ?? this.drivetrain,
       multiAnglePhotos: multiAnglePhotos ?? this.multiAnglePhotos,
       isCustomUpload: isCustomUpload ?? this.isCustomUpload,
+      baseModelId: baseModelId ?? this.baseModelId,
+      buildSpec: buildSpec ?? this.buildSpec,
     );
   }
 

@@ -3,6 +3,7 @@ import 'package:go_router/go_router.dart';
 import 'package:ride_swg/core/auth/auth_service.dart';
 import 'package:ride_swg/features/auth/presentation/login_screen.dart';
 import 'package:ride_swg/features/auth/presentation/signup_screen.dart';
+import 'package:ride_swg/features/catalogue/presentation/add_catalogue_car_screen.dart';
 import 'package:ride_swg/features/garage/presentation/garage_screen.dart';
 import 'package:ride_swg/features/garage/presentation/upload_car_screen.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
@@ -57,8 +58,16 @@ final appRouter = GoRouter(
           },
         ),
         GoRoute(
+          path: '/garage/add-car',
+          builder: (context, state) => const AddCatalogueCarScreen(),
+        ),
+        GoRoute(
           path: '/garage/upload-car',
-          builder: (context, state) => const UploadCarScreen(),
+          builder: (context, state) => UploadCarScreen(
+            make: state.uri.queryParameters['make'] ?? '',
+            model: state.uri.queryParameters['model'] ?? '',
+            year: state.uri.queryParameters['year'] ?? '',
+          ),
         ),
         GoRoute(
           path: '/catalog',

@@ -1,26 +1,37 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:ride_swg/core/theme/app_theme.dart';
+import 'package:ride_swg/features/catalogue/data/build_controller.dart';
+import 'package:ride_swg/features/catalogue/data/build_spec.dart';
+import 'package:ride_swg/features/catalogue/data/catalogue_api.dart';
+import 'package:ride_swg/features/catalogue/presentation/build_editor.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
+import 'package:ride_swg/features/garage/data/garage_provider.dart';
+import 'package:ride_swg/features/mod_builder/data/mod_to_spec.dart';
 import 'package:ride_swg/features/mod_builder/data/mod_options_data.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/body_parts_selector.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/mechanic_spec_sheet_modal.dart';
 import 'package:ride_swg/features/mod_builder/presentation/widgets/paint_wrap_selector.dart';
 
-class ModBuilderScreen extends StatefulWidget {
-  const ModBuilderScreen({super.key, this.car});
+class ModBuilderScreen extends ConsumerStatefulWidget {
+  const ModBuilderScreen({super.key, this.car, this.catalogueApi});
 
   final CarModel? car;
+  final CatalogueApi? catalogueApi;
 
   @override
-  State<ModBuilderScreen> createState() => _ModBuilderScreenState();
+  ConsumerState<ModBuilderScreen> createState() => _ModBuilderScreenState();
 }
 
-class _ModBuilderScreenState extends State<ModBuilderScreen>
+class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
     with SingleTickerProviderStateMixin {
   late final CarModel _car;
   late TabController _tabCtrl;
+
+  /// Only for cars from the catalogue. These change in 3D as mods are chosen.
+  BuildController? _build;
 
   // ─── Active Customization State ───────────────────────────────────────────
   PaintColorOption _selectedPaint = PaintColorOption.curatedColors.first;
@@ -71,11 +82,55 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
     super.initState();
     _car = widget.car ?? CarModel.demo.first;
     _tabCtrl = TabController(length: 4, vsync: this);
+    if (_car.baseModelId != null) _startFrom(_car.buildSpec ?? const BuildSpec());
+  }
+
+  /// Opens the builder on what the car looks like now, not on the demo choices.
+  void _startFrom(BuildSpec spec) {
+    _build = BuildController(
+      api: widget.catalogueApi ?? CatalogueApi(),
+      carId: _car.baseModelId!,
+      spec: spec,
+      modelUrl: _car.modelUrl.startsWith('/') ? _car.modelUrl : null,
+    )
+      ..addListener(() => setState(() {}))
+      ..start();
+    _selectedPaint = paintOptionFor(spec.paint);
+    _tintLevel = (spec.tint ?? 0).toDouble();
+    _selectedBodyPackage = BodyKitPackage.packages.first;
+    _selectedModularParts.addAll(partsFor(spec));
+    _selectedWheel = wheelFor(spec);
+    _selectedExhaust = ExhaustSetupOption.exhausts.first;
+  }
+
+  void _change(BuildSpec Function(BuildSpec) edit) {
+    final build = _build;
+    if (build != null) build.update(edit(build.spec));
+  }
+
+  Future<void> _save() async {
+    final build = _build;
+    var text = '✅ Custom ${_car.fullName} build saved to your garage!';
+    if (build != null) {
+      final spec = build.spec;
+      final url = await build.finish();
+      if (!mounted) return;
+      if (url == null) {
+        text = build.error ?? 'The car changed while saving. Try again.';
+      } else {
+        await ref.read(garageProvider.notifier).addCar(
+              _car.copyWith(modelUrl: url, buildSpec: spec, colorHex: spec.paint?.hex),
+            );
+        if (!mounted) return;
+      }
+    }
+    ScaffoldMessenger.of(context).showSnackBar(SnackBar(content: Text(text)));
   }
 
   @override
   void dispose() {
     _tabCtrl.dispose();
+    _build?.dispose();
     super.dispose();
   }
 
@@ -111,6 +166,7 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
           // ─── 3D Model Viewer Panel ────────────────────────────
           _ModelViewerPanel(
             car: _car,
+            build3d: _build,
             paintOption: _selectedPaint,
             tintLevel: _tintLevel,
             cameraOrbit: _cameraOrbit,
@@ -169,9 +225,15 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
                       // Tab 1: Paint & Wrap
                       PaintWrapSelector(
                         selectedPaint: _selectedPaint,
-                        onSelectPaint: (p) => setState(() => _selectedPaint = p),
+                        onSelectPaint: (p) {
+                          setState(() => _selectedPaint = p);
+                          _change((s) => s.copyWith(paint: coatFor(p)));
+                        },
                         tintLevel: _tintLevel,
-                        onTintChanged: (t) => setState(() => _tintLevel = t),
+                        onTintChanged: (t) {
+                          setState(() => _tintLevel = t);
+                          _change((s) => s.copyWith(tint: t.round()));
+                        },
                       ),
 
                       // Tab 2: Body & Aero
@@ -179,13 +241,34 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
                         selectedPackage: _selectedBodyPackage,
                         onSelectPackage: (pkg) => setState(() => _selectedBodyPackage = pkg),
                         selectedParts: _selectedModularParts,
-                        onTogglePart: (slot, part) => setState(() => _selectedModularParts[slot] = part),
+                        onTogglePart: (slot, part) {
+                          setState(() => _selectedModularParts[slot] = part);
+                          _change((s) => withPart(s, part));
+                        },
                       ),
 
                       // Tab 3: Wheels & Stance
-                      _WheelsPanel(
-                        selectedWheel: _selectedWheel,
-                        onSelectWheel: (w) => setState(() => _selectedWheel = w),
+                      Column(
+                        children: [
+                          if (_build != null)
+                            Padding(
+                              padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+                              child: CoatPicker(
+                                title: 'Rim colour',
+                                coat: _build!.spec.rims,
+                                onChanged: (c) => _change((s) => s.copyWith(rims: c)),
+                              ),
+                            ),
+                          Expanded(
+                            child: _WheelsPanel(
+                              selectedWheel: _selectedWheel,
+                              onSelectWheel: (w) {
+                                setState(() => _selectedWheel = w);
+                                _change((s) => s.withAddon('wheels', wheelModels[w.id]));
+                              },
+                            ),
+                          ),
+                        ],
                       ),
 
                       // Tab 4: Exhaust
@@ -204,13 +287,7 @@ class _ModBuilderScreenState extends State<ModBuilderScreen>
           _BottomActionBar(
             totalPrice: _totalBuildPrice,
             onPortToMechanic: _openMechanicSpecSheet,
-            onSave: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                SnackBar(
-                  content: Text('✅ Custom ${_car.fullName} build saved to your garage!'),
-                ),
-              );
-            },
+            onSave: _save,
           ),
         ],
       ),
@@ -299,6 +376,7 @@ class _TopBar extends StatelessWidget {
 class _ModelViewerPanel extends StatelessWidget {
   const _ModelViewerPanel({
     required this.car,
+    required this.build3d,
     required this.paintOption,
     required this.tintLevel,
     required this.cameraOrbit,
@@ -308,6 +386,7 @@ class _ModelViewerPanel extends StatelessWidget {
   });
 
   final CarModel car;
+  final BuildController? build3d;
   final PaintColorOption paintOption;
   final double tintLevel;
   final String cameraOrbit;
@@ -360,20 +439,25 @@ class _ModelViewerPanel extends StatelessWidget {
           ),
 
           // Interactive 3D Model
-          ModelViewer(
-            key: ValueKey('${car.id}_$cameraOrbit'),
-            src: car.modelUrl,
-            alt: car.fullName,
-            autoRotate: activeCameraIndex == 0,
-            cameraControls: true,
-            cameraOrbit: cameraOrbit,
-            shadowIntensity: 1.0,
-            shadowSoftness: 0.8,
-            exposure: 1.25,
-            backgroundColor: Colors.transparent,
-            autoPlay: true,
-            ar: false,
-          ),
+          if (build3d != null)
+            Positioned.fill(
+              child: BuildPreview(controller: build3d!, label: car.fullName, orbit: cameraOrbit),
+            )
+          else
+            ModelViewer(
+              key: ValueKey('${car.id}_$cameraOrbit'),
+              src: car.modelUrl,
+              alt: car.fullName,
+              autoRotate: activeCameraIndex == 0,
+              cameraControls: true,
+              cameraOrbit: cameraOrbit,
+              shadowIntensity: 1.0,
+              shadowSoftness: 0.8,
+              exposure: 1.25,
+              backgroundColor: Colors.transparent,
+              autoPlay: true,
+              ar: false,
+            ),
 
           // Active wrap/paint badge
           Positioned(
