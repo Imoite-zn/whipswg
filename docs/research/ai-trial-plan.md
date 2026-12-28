@@ -96,6 +96,13 @@ Looked at on 28 December 2026. **If we already have one, use it. If not, rent un
 - **How it would connect:** the card's computer asks our service for work, so nothing on the home or office network is opened to the internet. Our service already queues scans, but does not yet hand them to another computer.
 - **For the trial:** steps 3 to 5 become free and the $10 limit goes away. The pass marks stay the same.
 
+### If the goal is the lowest cost
+
+1. **Do not buy a card for this.** The scan and the catalogue need no graphics card at all. A 4-core computer does a video scan in 50 to 90 seconds, so roughly 1,000 a day.
+2. **Run the trial on a computer we already have:** a PC with a suitable NVIDIA card, or a recent Apple Silicon Mac, which is slower. AssetFurnace supports both.
+3. **Buy only if the trial passes and we make thousands of models.** Until then, pay only for the seconds used.
+4. **Watch downloads.** Our one catalogue car is a 19 MB file. A thousand people loading it once is 19 GB. Shrinking the files and keeping them on the phone comes before any graphics card saving.
+
 ## Licences
 
 Checked on 28 December 2026.
