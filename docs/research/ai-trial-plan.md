@@ -77,6 +77,25 @@ The makers of the [version we would use](https://github.com/raven38/pixal3d.cpp)
 
 At the same rates, one model would cost about 5 to 14 cents.
 
+## What if we own the graphics card?
+
+Looked at on 28 December 2026. **If we already have one, use it. If not, rent until the trial passes.** Prices are from tracker sites and move quickly.
+
+| | Rent, paid by use | Own |
+|---|---|---|
+| Up front | Nothing | About $820 for a new RTX 5060 Ti 16 GB, about $3,300 for a used RTX 4090, plus a computer to hold it |
+| Per model | 5 to 14 cents | About 1 cent of electricity |
+| Pays for itself | | After roughly 6,000 to 20,000 models (5060 Ti), or 25,000 to 80,000 (4090), not counting the computer |
+| Most models a day | Add machines as needed | About 200 to 300 per card |
+| If it breaks | Their problem | Ours, and scans stop |
+| Photos | On someone else's computer | Stay with us |
+
+- **Avoid renting a card that is always on.** At $0.69 an hour that is about $500 a month, busy or not.
+- **What card is enough?** NVIDIA with 16 GB. The makers measured a peak of 6 to 7.4 GB for four photos, and list the RTX 5060 Ti among tested cards for the one-photo mode. An 8 GB card may work but they had not tried a real one. Linux is the simplest.
+- **The best reason to own is quality, not price.** Extra tries are nearly free, so we could build each car 3 times and keep the one that best matches the photos.
+- **How it would connect:** the card's computer asks our service for work, so nothing on the home or office network is opened to the internet. Our service already queues scans, but does not yet hand them to another computer.
+- **For the trial:** steps 3 to 5 become free and the $10 limit goes away. The pass marks stay the same.
+
 ## Licences
 
 Checked on 28 December 2026.
