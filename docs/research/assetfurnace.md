@@ -24,7 +24,7 @@
 - **The four sides match.** They tried front and back only, and models came out too short, because neither picture shows length. We found the same: straight-on sides pin a car down, corner photos do not.
 - **One shared scale.** They give all four pictures the same height. Fitting each to its own frame would draw a van's side as large as its front and build a short box.
 - **Our size list fills their gap.** Their AI has no idea how long a real car is. Our make and model correction does.
-- **Licence.** Their notes list Pixal3D as MIT and its image reader under the DINOv3 License, which they say allows commercial use. Read both originals before launch.
+- **Licence.** Their notes list Pixal3D as MIT and its image reader under the DINOv3 License, which they say allows commercial use. We since checked Pixal3D's own history: see the [trial plan](ai-trial-plan.md).
 
 **What could go wrong**
 
