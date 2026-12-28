@@ -8,6 +8,7 @@ Start here. Each guide opens with one plain sentence, then goes deeper.
 | [Two ways to get a 3D car](research/two-approaches.md) | Why there are two branches, and what else we considered |
 | [First comparison](research/comparison.md) | Scan and catalogue side by side, with numbers |
 | [Lessons from AssetFurnace](research/assetfurnace.md) | Ideas from an open-source picture-to-3D tool, and what we should try |
+| [AI shape trial](research/ai-trial-plan.md) | The plan, cost and pass marks for a third approach |
 | [Photo and video capture](photo-capture.md) | How photos get from the phone to the service |
 | [Photo scan](photo-scan.md) | How photos become a 3D car or part, and how accurate it is |
 | [Setup](rideswg_setup.md) | The original app setup and Supabase |
