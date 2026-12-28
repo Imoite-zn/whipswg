@@ -5,9 +5,9 @@ First comparison, 28 December 2026. Both used the BMW X7. **All photos were comp
 | | A. Scan | B. Catalogue |
 |---|---|---|
 | Looks like | A car carved from clay, with smeared colours | The artist's model, unchanged in quality |
-| Shape error on the X7 | 5.7 cm on average, with 24 photos | None added: the shape is the artist's |
-| Photos needed | 4 for a rough car, 20 or more for a good one | 0. Two to four to read the look |
-| Wait | 10 to 90 seconds | About 0.1 seconds to build, plus the download |
+| Shape error on the X7 | 5.7 cm on average, with 24 pictures from around the car | None added: the shape is the artist's |
+| What the person sends | One 25-second video, or 4 photos for a rough car | Nothing, or up to 5 photos or a video to read the look |
+| Wait | About 10 seconds for photos, 50 to 90 for a video, plus the upload | About 0.1 seconds to build, plus the download |
 | Paint | Yes | Yes, with 5 finishes |
 | Rims, tint, carbon bonnet | No: it is one piece | Yes |
 | Add-ons | A scanned part, placed by hand | 5 fitted parts and 5 wheel designs, placed automatically |
@@ -21,4 +21,4 @@ First comparison, 28 December 2026. Both used the BMW X7. **All photos were comp
 
 Lead with the catalogue: only it meets the "as clean as the example" bar and lets every mod be seen. Keep the scan for what the catalogue cannot do, which is cars we have no model for.
 
-**This is not final.** Next, run both on the same 20 to 40 photos of one real car, and score: does it look like that car, how long did it take, and what had to be corrected by hand?
+**This is not final.** Next, run both on the same 25-second video of one real car, and score: does it look like that car, how long did it take, and what had to be corrected by hand?

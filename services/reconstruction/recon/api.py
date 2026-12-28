@@ -5,8 +5,10 @@ Each feature adds its own routes in a `routes_*.py` file.
 import json
 import os
 import secrets
+import tempfile
 from importlib import import_module
 from importlib.util import find_spec
+from pathlib import Path
 
 from fastapi import Depends, FastAPI, HTTPException, Request, UploadFile
 from fastapi.middleware.cors import CORSMiddleware
@@ -18,6 +20,7 @@ from .slots import SLOTS
 
 MAX_PHOTOS = 60
 MAX_PHOTO_BYTES = 25 * 1024 * 1024
+MAX_VIDEO_BYTES = 400 * 1024 * 1024
 FEATURES = ("routes_scan", "routes_catalogue")
 
 
@@ -48,6 +51,23 @@ async def read_photos(files: list[UploadFile], slots: str) -> list[Photo]:
             raise HTTPException(413, f"{label} is over {MAX_PHOTO_BYTES // 2**20} MB.")
         photos.append(load_photo(data, label, slot))
     return photos
+
+
+async def save_video(upload: UploadFile) -> Path:
+    """Copies the video to a temporary file. Whoever calls this must delete it."""
+    fd, name = tempfile.mkstemp(prefix="rideswg-", suffix=".video")
+    path, size = Path(name), 0
+    try:
+        with os.fdopen(fd, "wb") as out:
+            while chunk := await upload.read(1024 * 1024):
+                size += len(chunk)
+                if size > MAX_VIDEO_BYTES:
+                    raise HTTPException(413, f"The video is over {MAX_VIDEO_BYTES // 2**20} MB. Film in 1080p, or make it shorter.")
+                out.write(chunk)
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+    return path
 
 
 def create_app() -> FastAPI:

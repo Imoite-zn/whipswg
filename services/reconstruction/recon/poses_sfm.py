@@ -20,7 +20,30 @@ def _quiet(pycolmap):
     pycolmap.logging.minloglevel = 2
 
 
-def solve(photos, masks):
+NEIGHBOURS = 9
+MAX_SPOTS = 2500  # per photo
+# How many shared spots two photos need before we believe they show the same
+# ground. Tried in this order until the result passes the pipeline's own check.
+STRICTNESS = {"video": (50, 80, 30), "photos": (15, 50, 30)}
+
+
+def _match(pycolmap, db, count, in_order, strictness, root):
+    rules = pycolmap.TwoViewGeometryOptions()
+    rules.min_num_inliers = strictness
+    if not in_order:
+        return pycolmap.match_exhaustive(db, verification_options=rules)
+    # Video frames are in order, so compare neighbours only, and the end of the
+    # walk with its start. It is faster, and two places that look alike (paving,
+    # twin garage doors) on opposite sides cannot be taken for one.
+    pairs = {tuple(sorted((a, (a + d) % count))) for a in range(count) for d in range(1, NEIGHBOURS + 1)}
+    listed = root / "pairs.txt"
+    listed.write_text("".join(f"{a:04d}.jpg {b:04d}.jpg\n" for a, b in sorted(pairs) if a != b))
+    wanted = pycolmap.ImportedPairingOptions()
+    wanted.match_list_path = listed
+    pycolmap.match_image_pairs(db, pairing_options=wanted, verification_options=rules)
+
+
+def solve(photos, masks, strictness=15):
     """Returns None if it fails, else:
 
     {photo index: Camera}, sparse Nx3 points, and the photos it is sure about.
@@ -28,6 +51,7 @@ def solve(photos, masks):
     import pycolmap
 
     _quiet(pycolmap)
+    pycolmap.set_random_seed(0)
     with tempfile.TemporaryDirectory() as tmp:
         root = Path(tmp)
         groups: dict[tuple, list[int]] = {}
@@ -44,6 +68,8 @@ def solve(photos, masks):
             # of a round shape is a different spot from every side.
             wide = cv2.dilate(m.astype(np.uint8), np.ones((3, 3)), iterations=max(4, max(m.shape) // 150))
             Image.fromarray(255 * (1 - wide)).save(hidden / f"{i:04d}.jpg.png")
+        finding = pycolmap.FeatureExtractionOptions()
+        finding.sift.max_num_features = MAX_SPOTS  # more only makes it slower
         for (w, h, _), members in groups.items():
             reader = pycolmap.ImageReaderOptions()
             reader.mask_path = hidden
@@ -51,9 +77,9 @@ def solve(photos, masks):
             reader.camera_params = f"{photos[members[0]].focal_px},{w / 2},{h / 2},0"
             pycolmap.extract_features(
                 db, images, image_names=[f"{i:04d}.jpg" for i in members],
-                camera_mode=pycolmap.CameraMode.SINGLE, reader_options=reader,
+                camera_mode=pycolmap.CameraMode.SINGLE, reader_options=reader, extraction_options=finding,
             )
-        pycolmap.match_exhaustive(db)
+        _match(pycolmap, db, len(photos), all(p.from_video for p in photos), strictness, root)
         maps = pycolmap.incremental_mapping(db, images, root)
         if not maps:
             return None

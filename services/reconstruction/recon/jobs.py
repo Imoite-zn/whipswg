@@ -14,6 +14,7 @@ from pathlib import Path
 
 from .errors import ReconstructionError
 from .pipeline import reconstruct
+from .video import load_video
 
 log = logging.getLogger(__name__)
 MAX_WAITING = 8
@@ -41,7 +42,8 @@ class Jobs:
             tmp.write_text(json.dumps(state))
             os.replace(tmp, path)
 
-    def start(self, photos, kind, length_m) -> dict:
+    def start(self, photos, kind, length_m, video: Path | None = None) -> dict:
+        """Give photos, or the path of a video. A video that is accepted gets deleted after use."""
         job_id = secrets.token_hex(16)  # also the key to the model link
         with self._lock:
             if sum(s["status"] in ("waiting", "running") for s in self._live.values()) >= MAX_WAITING:
@@ -49,14 +51,17 @@ class Jobs:
             self._live[job_id] = {"id": job_id, "status": "waiting", "stage": "waiting", "progress": 0.0, "kind": kind}
         (self.root / job_id).mkdir(parents=True)
         self._save(job_id)
-        self._pool.submit(self._work, job_id, photos, kind, length_m)
+        self._pool.submit(self._work, job_id, photos, kind, length_m, video)
         return self.get(job_id)
 
-    def _work(self, job_id, photos, kind, length_m):
-        if job_id not in self._live:
-            return
+    def _work(self, job_id, photos, kind, length_m, video):
         try:
+            if job_id not in self._live:
+                return
             self._save(job_id, status="running")
+            if video:
+                self._save(job_id, stage="video", progress=0.02)
+                photos = load_video(video)
             r = self._run(photos, kind, length_m, progress=lambda stage, p: self._save(job_id, stage=stage, progress=round(p, 2)))
             with self._lock:
                 if job_id not in self._live:
@@ -69,6 +74,9 @@ class Jobs:
         except Exception:
             log.exception("Scan %s failed", job_id)
             self._save(job_id, status="failed", error="Something went wrong while building the model. Try again.")
+        finally:
+            if video:
+                video.unlink(missing_ok=True)
 
     def get(self, job_id) -> dict | None:
         with self._lock:

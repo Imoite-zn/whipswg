@@ -5,11 +5,11 @@ from functools import lru_cache
 from pathlib import Path
 from typing import Literal
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field
 
-from .api import read_photos
+from .api import read_photos, save_video
 from .fit import Spot, fit
 from .jobs import Busy, Jobs
 
@@ -33,15 +33,26 @@ def _known(job_id: str) -> str:
 
 
 @router.post("", status_code=202)
-async def start(photos: list[UploadFile], slots: str = Form("[]"), kind: Literal["car", "part"] = Form("car"),
-                length_m: float | None = Form(None, ge=0.02, le=20)):
-    opened = await read_photos(photos, slots)
-    if len(opened) < 4:
-        raise HTTPException(422, "Add at least 4 photos, from different sides.")
+async def start(photos: list[UploadFile] = File([]), video: UploadFile | None = File(None), slots: str = Form("[]"),
+                kind: Literal["car", "part"] = Form("car"), length_m: float | None = Form(None, ge=0.02, le=20)):
+    """Send one walk-around video, or at least 4 photos."""
+    if video and photos:
+        raise HTTPException(422, "Send a video or photos, not both.")
+    opened, path = [], None
+    if video:
+        path = await save_video(video)
+    else:
+        opened = await read_photos(photos, slots)
+        if len(opened) < 4:
+            raise HTTPException(422, "Add at least 4 photos, from different sides.")
     try:
-        return jobs().start(opened, kind, length_m)
-    except Busy:
-        raise HTTPException(503, "Many scans are running. Try again in a few minutes.") from None
+        return jobs().start(opened, kind, length_m, path)
+    except Exception as exc:
+        if path:
+            path.unlink(missing_ok=True)
+        if isinstance(exc, Busy):
+            raise HTTPException(503, "Many scans are running. Try again in a few minutes.") from None
+        raise
 
 
 @router.get("/{job_id}")

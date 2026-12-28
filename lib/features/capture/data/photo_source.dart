@@ -2,7 +2,24 @@ import 'dart:typed_data';
 
 import 'package:image_picker/image_picker.dart';
 
-/// Where photos come from. Tests swap in a fake.
+/// A video on the phone. It is sent straight from storage: loading it whole
+/// could use up the phone's memory.
+class CaptureVideo {
+  const CaptureVideo({required this.name, required this.bytes, required this.open});
+
+  final String name;
+
+  /// Size in bytes.
+  final int bytes;
+  final Stream<List<int>> Function() open;
+
+  /// Must match MAX_VIDEO_BYTES in the service's `api.py`.
+  static const maxMegabytes = 400;
+  bool get tooBig => bytes > maxMegabytes * 1024 * 1024;
+  String get size => '${(bytes / (1024 * 1024)).ceil()} MB';
+}
+
+/// Where photos and videos come from. Tests swap in a fake.
 abstract class PhotoSource {
   Future<Uint8List?> camera();
   Future<Uint8List?> gallery();
@@ -11,6 +28,10 @@ abstract class PhotoSource {
   /// Android can close the app while the camera is open. This gets back a photo
   /// taken just before that happened.
   Future<List<Uint8List>> recoverLost();
+
+  Future<CaptureVideo?> recordVideo();
+  Future<CaptureVideo?> galleryVideo();
+  Future<CaptureVideo?> recoverLostVideo();
 }
 
 class DevicePhotoSource implements PhotoSource {
@@ -50,13 +71,39 @@ class DevicePhotoSource implements PhotoSource {
     return [for (final f in files) await f.readAsBytes()];
   }
 
-  @override
-  Future<List<Uint8List>> recoverLost() async {
+  // The phone hands this over only once, so photos and videos share the answer.
+  Future<LostDataResponse>? _lost;
+
+  Future<List<XFile>> _recover({required bool video}) async {
     try {
-      final lost = await _picker.retrieveLostData();
-      return [for (final f in lost.files ?? const <XFile>[]) await f.readAsBytes()];
+      final lost = await (_lost ??= _picker.retrieveLostData());
+      return (lost.type == RetrieveType.video) == video ? lost.files ?? const [] : const [];
     } catch (_) {
       return const []; // only Android supports this
     }
   }
+
+  @override
+  Future<List<Uint8List>> recoverLost() async =>
+      [for (final f in await _recover(video: false)) await f.readAsBytes()];
+
+  @override
+  Future<CaptureVideo?> recordVideo() => _video(ImageSource.camera);
+
+  @override
+  Future<CaptureVideo?> galleryVideo() => _video(ImageSource.gallery);
+
+  @override
+  Future<CaptureVideo?> recoverLostVideo() async {
+    final files = await _recover(video: true);
+    return files.isEmpty ? null : _wrap(files.first);
+  }
+
+  Future<CaptureVideo?> _video(ImageSource source) async {
+    final file = await _picker.pickVideo(source: source, maxDuration: const Duration(seconds: 60));
+    return file == null ? null : _wrap(file);
+  }
+
+  Future<CaptureVideo> _wrap(XFile f) async =>
+      CaptureVideo(name: f.name, bytes: await f.length(), open: () => f.openRead());
 }

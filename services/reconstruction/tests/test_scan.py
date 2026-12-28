@@ -1,5 +1,6 @@
 import json
 import time
+from dataclasses import replace
 from types import SimpleNamespace
 
 import numpy as np
@@ -13,7 +14,7 @@ from recon.api import create_app
 from recon.camera import Camera
 from recon.errors import ReconstructionError
 from recon.jobs import Jobs
-from recon.photos import load_photo
+from recon.photos import Photo, load_photo
 from recon.pipeline import reconstruct
 from recon.reaim import reaim
 from recon.slots import SLOTS
@@ -230,3 +231,59 @@ def test_a_scanned_part_goes_on_a_scanned_car(client, tmp_path, monkeypatch, spo
     assert placed[:, 1].min() == pytest.approx(at[0] + .1, abs=.08), "it rests on the car, raised by 10 cm"
     assert placed[:, 2].mean() == pytest.approx(at[1], abs=.35)
     assert client.post(f"/v1/scans/{part['id']}/parts", json={"part_id": car["id"], "spot": "roof"}).status_code == 422
+
+
+def test_a_video_is_scanned_and_then_deleted(client, tmp_path, monkeypatch):
+    seen = {}
+
+    def load(path):
+        seen["path"], seen["bytes"] = path, path.read_bytes()
+        return ["still"]
+
+    def run(photos, kind, length_m, progress):
+        seen["photos"] = photos
+        raise ReconstructionError("Film again.")
+
+    monkeypatch.setattr("recon.jobs.load_video", load)
+    _use(monkeypatch, tmp_path, run)
+    r = client.post("/v1/scans", files={"video": ("walk.mp4", b"film")}, data={"kind": "car"})
+    assert r.status_code == 202
+    assert _finish(client, r.json())["error"] == "Film again."
+    assert seen["bytes"] == b"film" and seen["photos"] == ["still"]
+    for _ in range(50):  # deleted just after the scan ends
+        if not seen["path"].exists():
+            break
+        time.sleep(0.02)
+    assert not seen["path"].exists()
+
+
+def test_video_uploads_are_checked(client, monkeypatch):
+    assert client.post("/v1/scans", files=[*_files(1), ("video", ("a.mp4", b"x"))]).status_code == 422
+    monkeypatch.setattr("recon.api.MAX_VIDEO_BYTES", 3)
+    r = client.post("/v1/scans", files={"video": ("a.mp4", b"film")})
+    assert r.status_code == 413 and "shorter" in r.json()["detail"]
+
+
+def _walk(ring, turns):
+    """The guided photos dressed up as video frames, `turns` laps long."""
+    n = len(ring)
+    return [replace(p, slot=None, from_video=True, turned=turns * 45.0 * i) for i, p in enumerate(ring)] + (
+        [replace(ring[0], slot=None, from_video=True, turned=turns * 45.0 * n)])
+
+
+def test_a_walk_that_cannot_be_followed_still_gives_a_car(ring, monkeypatch):
+    photos, masks = ring
+    monkeypatch.setattr("recon.pipeline._walkaround", lambda *a: None)
+    film, outlines = _walk(photos, 1), iter([*masks, masks[0]])
+    r = reconstruct(film, "car", 4.5, segmenter=lambda _: next(outlines), resolution=64)
+    assert r.method == "guided" and any("rough shape" in w for w in r.warnings)
+
+
+def test_a_second_try_can_save_a_walk(monkeypatch):
+    from recon import pipeline
+
+    film = [Photo("f", np.zeros((9, 9, 3), np.uint8), 9.0, False, None, True)] * 12
+    tries = {50: (0.3, ["bad"], "folded"), 80: (0.95, [], "good")}
+    monkeypatch.setattr(pipeline, "_attempt", lambda p, m, strict: tries[strict])
+    warnings = []
+    assert pipeline._walkaround(film, film, warnings) == "good" and warnings == []

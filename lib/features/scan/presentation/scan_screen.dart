@@ -9,12 +9,13 @@ import 'package:ride_swg/core/theme/app_theme.dart';
 import 'package:ride_swg/features/capture/data/capture_photo.dart';
 import 'package:ride_swg/features/capture/data/photo_source.dart';
 import 'package:ride_swg/features/capture/presentation/photo_capture_panel.dart';
+import 'package:ride_swg/features/capture/presentation/video_capture_panel.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
 import 'package:ride_swg/features/garage/data/garage_provider.dart';
 import 'package:ride_swg/features/scan/data/scan_api.dart';
 import 'package:ride_swg/features/scan/presentation/scan_viewer.dart';
 
-/// Photos in, 3D model out. For a whole car, or for one part.
+/// A video or a few photos in, 3D model out. For a whole car, or for one part.
 class ScanScreen extends ConsumerStatefulWidget {
   const ScanScreen({super.key, this.api, this.photoSource});
 
@@ -32,11 +33,21 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
   final _year = TextEditingController(), _length = TextEditingController();
 
   ScanKind _kind = ScanKind.car;
+  late final PhotoSource _source = widget.photoSource ?? DevicePhotoSource();
+  bool _filming = true;
+  CaptureVideo? _video;
+  double? _uploaded;
   List<CapturePhoto> _photos = [];
   Scan? _scan;
   String? _error;
   bool _busy = false;
   StreamSubscription<Scan>? _following;
+
+  static const _partSteps = [
+    'Put the part on the ground, away from other things.',
+    'Hold your phone up high, tilted down a little.',
+    'Walk once around it, slowly. Take about 25 seconds.',
+  ];
 
   // Placing a part on a car
   CarModel? _target;
@@ -46,14 +57,11 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   bool get _done => _scan?.status == ScanStatus.done;
 
-  /// A car's rough shape is known, so four sides are enough for a first model.
-  /// A part can be any shape and needs a walk-around.
-  bool get _enough {
-    if (_photos.length >= 20) return true;
-    if (_kind == ScanKind.part) return false;
-    final sides = {for (final p in _photos) if (p.slot != null) p.slot!.angle}.length;
-    return sides >= 4;
-  }
+  /// A car's rough shape is known, so four sides are enough for a rough model.
+  /// A part can be any shape, so it needs a video.
+  bool get _useVideo => _filming || _kind == ScanKind.part;
+  bool get _enough =>
+      _useVideo ? _video != null : {for (final p in _photos) if (p.slot != null) p.slot!.angle}.length >= 4;
 
   @override
   void dispose() {
@@ -72,14 +80,19 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
     });
     try {
       final typed = double.tryParse(_length.text.replaceAll(',', '.'));
-      final scan = await _api.start(
-        _photos,
-        _kind,
-        // Cars are asked for in metres, parts in centimetres.
-        lengthM: typed == null ? null : (_kind == ScanKind.car ? typed : typed / 100),
-      );
+      // Cars are asked for in metres, parts in centimetres.
+      final lengthM = typed == null ? null : (_kind == ScanKind.car ? typed : typed / 100);
+      final scan = _useVideo
+          ? await _api.startVideo(_video!, _kind, lengthM: lengthM, onProgress: (done) {
+              // Whole percents only, so the screen is not redrawn for every packet.
+              if (mounted && (done * 100).floor() != ((_uploaded ?? -1) * 100).floor()) setState(() => _uploaded = done);
+            })
+          : await _api.start(_photos, _kind, lengthM: lengthM);
       if (!mounted) return;
-      setState(() => _scan = scan);
+      setState(() {
+        _scan = scan;
+        _uploaded = null;
+      });
       _following = _api.follow(scan.id).listen(
             (s) => setState(() {
               _scan = s;
@@ -95,6 +108,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
 
   void _stop(String? why) {
     _busy = false;
+    _uploaded = null;
     _scan = null;
     _error = why ?? 'The scan did not work. Try again.';
   }
@@ -145,7 +159,7 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         body: SafeArea(
           child: _done
               ? _result()
-              : _scan != null
+              : _scan != null || _uploaded != null
                   ? _progress()
                   : _setup(),
         ),
@@ -172,20 +186,35 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
               _field(_length, 'Length in metres (optional)', '4.5', needed: false),
             ] else
               _field(_length, 'Longest side in centimetres', '120'),
-            Text(
-              _kind == ScanKind.car
-                  ? 'Fill at least 4 positions from different sides. For a sharper model, add 20 or more photos '
-                      'from one slow walk around it. Keep the car still, with the ground in view.'
-                  : 'Put the part on the ground, away from other things. Take 20 or more photos in one slow walk '
-                      'around it, some low and some from above.',
-              style: AppTextStyles.bodyMedium,
-            ),
-            const SizedBox(height: 16),
-            PhotoCapturePanel(
-              photos: _photos,
-              onChanged: (p) => setState(() => _photos = p),
-              source: widget.photoSource,
-            ),
+            if (_kind == ScanKind.car) ...[
+              SegmentedButton<bool>(
+                segments: const [
+                  ButtonSegment(value: true, label: Text('Video (best)'), icon: Icon(Icons.videocam)),
+                  ButtonSegment(value: false, label: Text('4 photos (rough)'), icon: Icon(Icons.photo_camera)),
+                ],
+                selected: {_filming},
+                onSelectionChanged: (s) => setState(() => _filming = s.first),
+              ),
+              const SizedBox(height: 16),
+            ],
+            if (_useVideo)
+              VideoCapturePanel(
+                video: _video,
+                onChanged: (v) => setState(() => _video = v),
+                source: _source,
+                steps: _kind == ScanKind.car ? VideoCapturePanel.carSteps : _partSteps,
+              )
+            else ...[
+              Text('Take the front, left, rear and right of the car, straight on. Stand far enough to see all of it.', style: AppTextStyles.bodyMedium),
+              const SizedBox(height: 16),
+              PhotoCapturePanel(
+                photos: _photos,
+                onChanged: (p) => setState(() => _photos = p),
+                source: _source,
+                slots: const [CaptureSlot.front, CaptureSlot.left, CaptureSlot.rear, CaptureSlot.right],
+                showExtras: false,
+              ),
+            ],
             const SizedBox(height: 16),
             _errorText(),
             _button('Build 3D model', _busy || !_enough ? null : _start),
@@ -224,9 +253,9 @@ class _ScanScreenState extends ConsumerState<ScanScreen> {
         child: Column(
           mainAxisAlignment: MainAxisAlignment.center,
           children: [
-            LinearProgressIndicator(value: _scan!.progress, color: AppColors.gold),
+            LinearProgressIndicator(value: _uploaded ?? _scan!.progress, color: AppColors.gold),
             const SizedBox(height: 20),
-            Text(_scan!.stageLabel, style: AppTextStyles.headlineSmall, textAlign: TextAlign.center),
+            Text(_uploaded == null ? _scan!.stageLabel : 'Sending your video', style: AppTextStyles.headlineSmall, textAlign: TextAlign.center),
             const SizedBox(height: 8),
             Text('This takes a minute or two. Keep this screen open.', style: AppTextStyles.bodyMedium, textAlign: TextAlign.center),
           ],

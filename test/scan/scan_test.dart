@@ -31,7 +31,15 @@ class _Gallery implements PhotoSource {
   Future<List<Uint8List>> galleryMany() async => List.filled(20, _png);
   @override
   Future<List<Uint8List>> recoverLost() async => [];
+  @override
+  Future<CaptureVideo?> recordVideo() async => _clip;
+  @override
+  Future<CaptureVideo?> galleryVideo() async => CaptureVideo(name: 'big.mp4', bytes: 900 << 20, open: () => const Stream.empty());
+  @override
+  Future<CaptureVideo?> recoverLostVideo() async => null;
 }
+
+final _clip = CaptureVideo(name: 'walk.mp4', bytes: 6, open: () => Stream.fromIterable([[1, 2, 3], [4, 5, 6]]));
 
 class _Garage extends GarageNotifier {
   _Garage(this.start);
@@ -79,6 +87,11 @@ void main() {
         RegExp(r'HEADROOM = ([\d.]+)').firstMatch(python)!.group(1));
   });
 
+  test('the app and the service allow the same video size', () {
+    final python = File('services/reconstruction/recon/api.py').readAsStringSync();
+    expect(RegExp(r'MAX_VIDEO_BYTES = (\d+) \*').firstMatch(python)!.group(1), '${CaptureVideo.maxMegabytes}');
+  });
+
   test('part spots match the service', () {
     final python = File('services/reconstruction/recon/fit.py').readAsStringSync();
     final names = RegExp(r'Spot = Literal\[(.*?)\]').firstMatch(python)!.group(1)!;
@@ -105,8 +118,8 @@ void main() {
     return container;
   }
 
-  Future<void> addPhotos(WidgetTester tester) async {
-    await tester.tap(find.byTooltip('Choose from gallery'));
+  Future<void> film(WidgetTester tester) async {
+    await tester.tap(find.text('Record'));
     await tester.pumpAndSettle();
   }
 
@@ -114,8 +127,8 @@ void main() {
     final service = _Service(_carId, [done(_carId)]);
     final garage = await show(tester, ScanScreen(api: service.api, photoSource: _Gallery()));
     ElevatedButton build() => tester.widget(find.widgetWithText(ElevatedButton, 'Build 3D model'));
-    expect(build().onPressed, isNull, reason: 'photos first');
-    await addPhotos(tester);
+    expect(build().onPressed, isNull, reason: 'a video first');
+    await film(tester);
     expect(build().onPressed, isNotNull);
 
     await tester.enterText(find.widgetWithText(TextFormField, 'Make'), 'BMW');
@@ -125,6 +138,7 @@ void main() {
     await tester.pumpAndSettle();
     expect(find.textContaining('viewer http://svc${_url(_carId)}'), findsOneWidget);
     expect(find.text('Roughly matches.'), findsOneWidget);
+    expect(service.upload, allOf(contains('name="video"; filename="walk.mp4"'), contains('\x01\x02\x03\x04\x05\x06')));
 
     await tester.tap(find.text('Add to garage'));
     await tester.pumpAndSettle();
@@ -132,25 +146,49 @@ void main() {
     expect((car.brand, car.name, car.modelUrl, car.colorHex), ('BMW', 'X7', _url(_carId), '#C81E1E'));
   });
 
-  testWidgets('a failed scan keeps the photos and says why', (tester) async {
+  testWidgets('a failed scan keeps the video and says why', (tester) async {
     final service = _Service(_partId, [{'status': 'failed', 'error': 'Stand further back.'}]);
     await show(tester, ScanScreen(api: service.api, photoSource: _Gallery()));
-    await addPhotos(tester);
+    await film(tester);
     await tester.tap(find.text('One part'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '120');
     await tester.tap(find.text('Build 3D model'));
     await tester.pumpAndSettle();
     expect(find.text('Stand further back.'), findsOneWidget);
-    expect(find.text('Walk-around photos (20)'), findsOneWidget);
+    expect(find.text('Video ready'), findsOneWidget);
     expect(service.upload, contains('1.2'), reason: 'centimetres become metres');
+  });
+
+  testWidgets('a video that is too large is refused before it is sent', (tester) async {
+    await show(tester, ScanScreen(api: _Service(_carId, [done(_carId)]).api, photoSource: _Gallery()));
+    await tester.tap(find.text('Choose video'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('The limit is 400 MB'), findsOneWidget);
+    expect(find.text('Video ready'), findsNothing);
+  });
+
+  testWidgets('four photos are enough for a rough car', (tester) async {
+    final service = _Service(_carId, [done(_carId)]);
+    await show(tester, ScanScreen(api: service.api, photoSource: _Gallery()));
+    await tester.tap(find.text('4 photos (rough)'));
+    await tester.pumpAndSettle();
+    ElevatedButton build() => tester.widget(find.widgetWithText(ElevatedButton, 'Build 3D model'));
+    for (final side in ['Front', 'Left side', 'Rear', 'Right side']) {
+      expect(build().onPressed, isNull);
+      await tester.tap(find.text(side));
+      await tester.pumpAndSettle();
+      await tester.tap(find.text('Take photo'));
+      await tester.pumpAndSettle();
+    }
+    expect(build().onPressed, isNotNull);
   });
 
   testWidgets('a scanned part goes on a scanned car', (tester) async {
     final car = CarModel.demo.first.copyWith(modelUrl: _url(_carId));
     final service = _Service(_partId, [done(_partId)]);
     final garage = await show(tester, ScanScreen(api: service.api, photoSource: _Gallery()), [car, CarModel.demo[1]]);
-    await addPhotos(tester);
+    await film(tester);
     await tester.tap(find.text('One part'));
     await tester.pumpAndSettle();
     await tester.enterText(find.byType(TextFormField), '120');

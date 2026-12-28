@@ -2,6 +2,7 @@ import 'dart:async';
 
 import 'package:ride_swg/core/service/service_client.dart';
 import 'package:ride_swg/features/capture/data/capture_photo.dart';
+import 'package:ride_swg/features/capture/data/photo_source.dart';
 
 enum ScanKind { car, part }
 
@@ -44,6 +45,7 @@ class Scan {
 
   String get stageLabel => switch (stage) {
         'waiting' => 'Waiting for a free place',
+        'video' => 'Picking the best moments of your video',
         'cutout' => 'Cutting out the background',
         'cameras' => 'Working out where you stood',
         'shape' => 'Carving the shape',
@@ -69,6 +71,18 @@ class ScanApi {
           if (lengthM != null) 'length_m': '$lengthM',
         }) as Map<String, dynamic>,
       );
+
+  /// The service picks the still pictures it needs from the video.
+  Future<Scan> startVideo(CaptureVideo video, ScanKind kind,
+          {double? lengthM, void Function(double done)? onProgress}) async =>
+      Scan.fromJson(await client.uploadVideo(
+        '/v1/scans',
+        stream: video.open(),
+        length: video.bytes,
+        name: video.name,
+        fields: {'kind': kind.name, if (lengthM != null) 'length_m': '$lengthM'},
+        onProgress: onProgress,
+      ) as Map<String, dynamic>);
 
   /// Reports until the scan is done or has failed. Short network drops are ignored.
   Stream<Scan> follow(String id) async* {

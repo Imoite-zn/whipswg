@@ -1,24 +1,25 @@
-# Photo scan
+# Video and photo scan
 
-**In one line:** you walk around a car or a part taking photos, and we build a 3D model from its outlines.
+**In one line:** you film one walk around a car or a part, and we build a 3D model from its outlines.
 
 ## What the person sees
 
 1. Choose **Whole car** or **One part**.
-2. Add photos: at least 4 sides for a car, or 20 or more in one slow walk for a better result. Parts always need 20.
+2. Record **one 25-second video** while walking around it. For a rough car, 4 photos are enough: front, left, rear and right. Parts need a video.
 3. Wait one to two minutes with a progress bar that says what is happening.
 4. See the model. A car goes to the garage and can be **repainted** in the mod builder. A part can be **put on a scanned car**: choose a spot, then turn and slide it.
 
 ## How it works
 
 ```
-photos -> cut out -> where was the phone? -> re-aim -> carve -> colour -> GLB
+video -> best 24 stills -> cut out -> where was the phone? -> re-aim -> carve -> colour -> GLB
 ```
 
 | Step | Plain words | File |
 |---|---|---|
+| Best stills | Evenly spread along the walk, and sharp. See [capture](photo-capture.md) | `video.py` |
 | Cut out | A small network separates the car from the background | `segment.py` |
-| Where was the phone? | 12 or more photos: COLMAP follows marks on the ground and background. Fewer: we fit a stand-in car shape to each outline | `poses_sfm.py`, `poses_guided.py` |
+| Where was the phone? | Video: COLMAP follows marks on the ground and background from each still to the next. We check the result and retry up to twice. Few photos, or a walk that cannot be followed: we fit a stand-in car shape to each outline | `poses_sfm.py`, `poses_guided.py` |
 | Re-aim | Photos COLMAP is unsure about are nudged until they fit the shape carved from the others | `reaim.py` |
 | Carve | Picture a block of clay. Each outline is a cookie cutter, and what survives every cut is the car | `hull.py` |
 | Colour | Each point takes the average of the 3 photos that see it best | `mesh.py` |
@@ -33,6 +34,11 @@ Measured on 28 December 2026 on **computer-made photos** of shapes we know exact
 
 | Subject | Photos | Gap | Size found (true size) |
 |---|---|---|---|
+| Test coupe | **Video, one lap at eye level** | **5.0 cm** | 1.97 x 1.30 m (1.82 x 1.32) |
+| Test coupe | **Video, two laps, second one higher** | **3.3 cm** | 1.85 x 1.31 m |
+| Test coupe | Video, nothing to see but bare ground | 11.1 cm, with a warning | 2.46 x 1.17 m |
+| Test coupe | **4 photos: front, left, rear, right** | **9 to 10 cm** | 2.2 to 2.4 x 1.27 m |
+| Test coupe | 4 photos from the corners | 19.4 cm, so not offered | 2.77 x 1.12 m |
 | Test coupe | 8 guided | 9.1 cm | 2.34 x 1.29 m (1.82 x 1.32) |
 | Test coupe | 12 guided | 7.3 cm | 2.01 x 1.35 m |
 | Test coupe | 24 walk-around | **3.4 cm** | 1.86 x 1.27 m |
@@ -42,7 +48,9 @@ Measured on 28 December 2026 on **computer-made photos** of shapes we know exact
 | Rear wing | 8 to 12 guided | **Failed** | |
 | Rear wing, perfect cut-outs | 24 walk-around | 1.4% | |
 
-Time: about 10 to 40 seconds for guided photos and 60 to 90 seconds for 24 photos, on a 4-core computer with other work running.
+The rows with 8 or more photos are older tests, kept for comparison. The app no longer asks for them.
+
+Time on a 4-core computer: about 10 seconds for 4 photos and 50 for a video, or up to 90 when it has to retry.
 
 Run it yourself:
 
@@ -58,16 +66,21 @@ python scripts/benchmark.py --set walk24
 - **Forgiving bad photos cell by cell makes the car fat.** Dropping a whole bad photo works better.
 - **Re-aiming every camera at once made things worse** when all of them were unsure (guided photos), because they drift together. It now needs 8 trusted photos.
 
+- **Corner photos are the wrong four.** They look good but leave the width almost open: the car came out 95 cm too wide. Straight-on photos of the front and side pin down width and length, and 4 of them do as well as 8 mixed ones.
+- **Our own test scene fooled us.** Video scans failed at first because the made-up walls and ground repeated themselves exactly, so the solver matched two different places. Real twin garage doors could do the same. That is why video stills are only compared with their neighbours, and why each result is checked.
+- **More surroundings help.** With walls 11 to 13 m away, an eye-level walk works on the first try. With only bare ground, it falls back to a rough shape.
+
 ## What a scan cannot do
 
 - **Fine detail.** Outlines cannot show grilles, door gaps, lights or the inside of a wheel. It looks like a car carved from clay with the photo's colours on it.
 - **Separate parts.** Rims, glass and doors are one piece with the body. Only the paint can be recoloured, and on a black car the tyres change with it.
+- **Turning back or stopping halfway.** One full lap from the front is needed. Two laps work only if the walk can be followed.
 - **Thin parts.** The cut-out network lost most of a rear wing. Such scans are refused with a message.
 - **Hidden undersides.** The space under the car is filled in.
 
 ## Not tested
 
-No real photos, no real phone, no moving people or parked cars close by, and no live Supabase save. Expect real results to be worse than the table.
+No real video or photos, no real phone, no part filmed on video, no moving people or parked cars close by, and no live Supabase save. Expect real results to be worse than the table.
 
 ## Running it
 

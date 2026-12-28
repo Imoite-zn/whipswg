@@ -14,7 +14,8 @@ class PhotoCapturePanel extends StatefulWidget {
     required this.onChanged,
     this.slots = CaptureSlot.values,
     this.extrasLabel = 'Walk-around photos',
-    this.maxPhotos = 60,
+    this.maxPhotos = 5,
+    this.showExtras = true,
     this.source,
   });
 
@@ -23,6 +24,9 @@ class PhotoCapturePanel extends StatefulWidget {
   final List<CaptureSlot> slots;
   final String extrasLabel;
   final int maxPhotos;
+
+  /// Whether photos without a fixed position can be added.
+  final bool showExtras;
   final PhotoSource? source;
 
   @override
@@ -44,7 +48,7 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel> {
   }
 
   void _addExtras(List<Uint8List> found) {
-    if (!mounted || found.isEmpty) return;
+    if (!mounted || found.isEmpty || !widget.showExtras) return;
     final room = math.max(0, widget.maxPhotos - _photos.length);
     if (found.length > room) _say('Only $room more photos fit. The rest were left out.');
     widget.onChanged([..._photos, for (final b in found.take(room)) CapturePhoto(bytes: b)]);
@@ -67,6 +71,9 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel> {
   Future<void> _fill(CaptureSlot slot, {required bool camera}) => _guard(() async {
         final bytes = camera ? await _source.camera() : await _source.gallery();
         if (bytes == null || !mounted) return;
+        if (_photos.where((p) => p.slot != slot).length >= widget.maxPhotos) {
+          return _say('That is ${widget.maxPhotos} photos already. Remove one first.');
+        }
         widget.onChanged([
           ..._photos.where((p) => p.slot != slot),
           CapturePhoto(bytes: bytes, slot: slot),
@@ -130,8 +137,8 @@ class _PhotoCapturePanelState extends State<PhotoCapturePanel> {
               _SlotTile(slot: slot, photo: bySlot[slot], onTap: () => _openSlot(slot, bySlot[slot])),
           ],
         ),
-        const SizedBox(height: 16),
-        Row(
+        if (widget.showExtras) const SizedBox(height: 16),
+        if (widget.showExtras) Row(
           children: [
             Expanded(
               child: Text('${widget.extrasLabel} (${_extras.length})', style: AppTextStyles.bodyMedium),

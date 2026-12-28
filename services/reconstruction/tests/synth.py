@@ -15,12 +15,12 @@ from recon.camera import look_at
 from recon.slots import SLOTS
 
 _rng = np.random.default_rng(7)
-_noise = sum(a * (lambda n: (n - n.mean()) / n.std())(gaussian_filter(_rng.normal(size=(1024, 1024, 3)), (s, s, 0), mode="wrap"))
+_noise = sum(a * (lambda n: (n - n.mean()) / n.std())(gaussian_filter(_rng.normal(size=(2048, 2048, 3)), (s, s, 0), mode="wrap"))
              for s, a in ((1.2, 22), (4, 22), (14, 18)))
 
 
 def _tex(a, b, scale):
-    i, j = (a * scale).astype(int) % 1024, (b * scale).astype(int) % 1024
+    i, j = (a * scale).astype(int) % 2048, (b * scale).astype(int) % 2048
     return _noise[i, j]
 
 
@@ -46,8 +46,9 @@ def coupe() -> trimesh.Trimesh:
     return car
 
 
-def _shade(d, p, hit, n, base, gloss):
-    """Colour for each ray."""
+def _shade(d, p, hit, n, base, gloss, walls=False):
+    """Colour for each ray. `walls` puts the car in a yard with 5 m walls; without
+    them the backdrop is endlessly far away, which is harder than real life."""
     col = np.zeros((len(d), 3))
     sky = 150 + 60 * np.clip(d[:, 1:2], 0, 1) + _tex(np.arctan2(d[:, 0], d[:, 2]) + 4, d[:, 1] + 2, 330)
     col[:] = sky
@@ -56,6 +57,15 @@ def _shade(d, p, hit, n, base, gloss):
     g = p + d * t[:, None]
     ground = down & (np.abs(g[:, [0, 2]]).max(1) < 14)
     col[ground] = 105 + _tex(g[ground, 0] + 20, g[ground, 2] + 20, 60)
+    if walls:
+        away = [np.where(np.abs(d[:, k]) > 1e-6, (np.sign(d[:, k]) * size - p[k]) / np.where(np.abs(d[:, k]) > 1e-6, d[:, k], 1), np.inf)
+                for k, size in ((0, 13), (2, 11))]
+        w = p + d * np.minimum(*away)[:, None]
+        wall = (w[:, 1] > 0) & (w[:, 1] < 5)
+        along = np.where(away[0] < away[1], w[:, 2], w[:, 0] + 37) + 40
+        # Each wall gets its own strip of noise: twin walls would fool the solver.
+        which = np.where(away[0] < away[1], np.where(d[:, 0] > 0, 0, 1), np.where(d[:, 2] > 0, 2, 3))
+        col[wall] = 125 + _tex(along[wall], w[wall, 1] + 6 * which[wall], 45)
     if hit.any():
         r = d[hit] - 2 * (d[hit] * n).sum(1, keepdims=True) * n
         refl = 150 + 60 * np.clip(r[:, 1:2], 0, 1) + _tex(np.arctan2(r[:, 0], r[:, 2]) + 4, r[:, 1] + 2, 330)
@@ -64,7 +74,7 @@ def _shade(d, p, hit, n, base, gloss):
     return col.clip(0, 255)
 
 
-def shoot(mesh, eye, target, base=(190, 30, 35), gloss=.3, size=(960, 720), f35=26.0):
+def shoot(mesh, eye, target, base=(190, 30, 35), gloss=.3, size=(960, 720), f35=26.0, walls=False):
     """Returns (rgb, true mask) as seen by a phone at `eye`."""
     w, h = size
     f = f35 / 43.27 * np.hypot(w, h)
@@ -76,7 +86,7 @@ def shoot(mesh, eye, target, base=(190, 30, 35), gloss=.3, size=(960, 720), f35=
     hit = tri >= 0
     n = mesh.face_normals[tri[hit]]
     n = np.where((n * d[hit]).sum(1, keepdims=True) > 0, -n, n)
-    rgb = _shade(d, np.asarray(eye, float), hit, n, np.asarray(base, float), gloss)
+    rgb = _shade(d, np.asarray(eye, float), hit, n, np.asarray(base, float), gloss, walls)
     return rgb.reshape(h, w, 3).astype(np.uint8), hit.reshape(h, w)
 
 
