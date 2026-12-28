@@ -52,8 +52,9 @@ async def start(photos: list[UploadFile] = File([]), video: UploadFile | None = 
         if len(opened) < 4:
             raise HTTPException(422, "Add at least 4 photos, from different sides.")
     more = {}
-    if kind == "car" and (known := car_sizes.find(make, model, year)):
-        more["car"] = known
+    if kind == "car" and make.strip() and model.strip():
+        known = car_sizes.find(make, model, year)
+        more = {"car": known} if known else {"note": car_sizes.advice(make, model, year)}
     try:
         return jobs().start(opened, kind, length_m, path, **more)
     except Exception as exc:

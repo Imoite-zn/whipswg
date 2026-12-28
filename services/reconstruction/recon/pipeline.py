@@ -101,8 +101,11 @@ def _walkaround(photos, masks, warnings):
 
 
 def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Progress = lambda s, p: None,
-                resolution=176, car: CarSize | None = None) -> Result:
-    """`car` is the real size of the car the person says this is. It corrects the scan."""
+                resolution=176, car: CarSize | None = None, note: str | None = None) -> Result:
+    """`car` is the real size of the car the person says this is. It corrects the scan.
+
+    `note` is passed on with the warnings.
+    """
     progress("cutout", 0.05)
     segmenter = segmenter or segment.Segmenter()
     masks = []
@@ -111,6 +114,9 @@ def reconstruct(photos, kind="car", length_m=None, segmenter=None, progress: Pro
         progress("cutout", 0.05 + 0.25 * (i + 1) / len(photos))
     good, warnings = segment.usable(photos, masks)
     photos, masks = [g[0] for g in good], [g[1] for g in good]
+
+    if note:
+        warnings.append(note)
 
     progress("cameras", 0.32)
     fitted = False  # were the cameras placed using the real size?

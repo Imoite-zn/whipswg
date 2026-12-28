@@ -27,7 +27,16 @@ A scan can only guess the size: outlines leave the width loose, and a picture ha
 
 A coupe entered as a BMW X7 was caught in 3 of 3 tries. Two cars of similar height for their length, such as two sedans, cannot be told apart this way.
 
-If we do not know the car, the scan still works, and the screen says that the size comes from the pictures alone. To add a car, add a line to `car_sizes.csv` with the source of the numbers. Widths are **without mirrors**. Mirrors that a scan did catch are cut off by the correction.
+The list has about 3,800 lines for cars sold from 2011 to 2025. They come from Transport Canada's Canadian Vehicle Specifications (contains information licensed under the [Open Government Licence - Canada](https://open.canada.ca/en/open-government-licence-canada)), rounded to the centimetre. Refresh it with:
+
+```bash
+python scripts/import_car_sizes.py --years 2011-2025
+```
+
+- **Different versions, different sizes.** "Honda Civic 2019" can be a sedan, coupe or hatchback. We do not pick one. The person is told which versions exist and can type "Civic hatch".
+- **Car not in the list** (older, or never sold in Canada): the scan still works, and the screen says that the size comes from the pictures alone. Add a line to `car_sizes.csv` with the source of the numbers. Lines added by hand win, and a refresh keeps them.
+
+ Widths are **without mirrors**. Mirrors that a scan did catch are cut off by the correction.
 
 ## How it works
 
