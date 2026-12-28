@@ -69,6 +69,27 @@ class ServiceClient {
     return _send(request, timeout: const Duration(minutes: 5));
   }
 
+  /// Sends one large file from storage. [onProgress] goes from 0 to 1.
+  Future<dynamic> uploadVideo(
+    String path, {
+    required Stream<List<int>> stream,
+    required int length,
+    required String name,
+    Map<String, String> fields = const {},
+    void Function(double done)? onProgress,
+  }) {
+    var sent = 0;
+    final counted = stream.map((chunk) {
+      sent += chunk.length;
+      onProgress?.call(length == 0 ? 1 : (sent / length).clamp(0, 1));
+      return chunk;
+    });
+    final request = http.MultipartRequest('POST', Uri.parse('$baseUrl$path'))
+      ..fields.addAll(fields)
+      ..files.add(http.MultipartFile('video', counted, length, filename: name));
+    return _send(request, timeout: const Duration(minutes: 15));
+  }
+
   Future<dynamic> _send(
     http.BaseRequest request, {
     Duration timeout = const Duration(seconds: 60),

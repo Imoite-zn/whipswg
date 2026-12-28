@@ -7,6 +7,7 @@ import 'package:ride_swg/core/theme/app_theme.dart';
 import 'package:ride_swg/features/capture/data/capture_photo.dart';
 import 'package:ride_swg/features/capture/data/photo_source.dart';
 import 'package:ride_swg/features/capture/presentation/photo_capture_panel.dart';
+import 'package:ride_swg/features/capture/presentation/video_capture_panel.dart';
 import 'package:ride_swg/features/catalogue/data/build_controller.dart';
 import 'package:ride_swg/features/catalogue/data/build_spec.dart';
 import 'package:ride_swg/features/catalogue/data/catalogue_api.dart';
@@ -39,6 +40,10 @@ class _AddCatalogueCarScreenState extends ConsumerState<AddCatalogueCarScreen> {
   bool _busy = false;
   String? _error;
   CatalogueMatch? _match;
+  late final PhotoSource _source = widget.photoSource ?? DevicePhotoSource();
+  bool _filming = false;
+  CaptureVideo? _video;
+  double? _uploaded;
   List<CapturePhoto> _photos = [];
   List<String> _notes = [];
   BuildController? _build;
@@ -62,7 +67,12 @@ class _AddCatalogueCarScreenState extends ConsumerState<AddCatalogueCarScreen> {
     } on ServiceException catch (e) {
       if (mounted) setState(() => _error = e.message);
     } finally {
-      if (mounted) setState(() => _busy = false);
+      if (mounted) {
+        setState(() {
+          _busy = false;
+          _uploaded = null;
+        });
+      }
     }
   }
 
@@ -83,7 +93,13 @@ class _AddCatalogueCarScreenState extends ConsumerState<AddCatalogueCarScreen> {
   }
 
   Future<void> _read() => _run(() async {
-        final reading = await _api.readPhotos(_match!.car!.id, _photos);
+        final id = _match!.car!.id;
+        final reading = _filming
+            ? await _api.readVideo(id, _video!, onProgress: (done) {
+                // Whole percents only, so the screen is not redrawn for every packet.
+                if (mounted && (done * 100).floor() != ((_uploaded ?? -1) * 100).floor()) setState(() => _uploaded = done);
+              })
+            : await _api.readPhotos(id, _photos);
         if (mounted) _review(reading.spec, reading.notes);
       });
 
@@ -220,22 +236,42 @@ class _AddCatalogueCarScreenState extends ConsumerState<AddCatalogueCarScreen> {
         padding: const EdgeInsets.all(20),
         children: [
           Text(
-            'We found the ${_match!.car!.name}. Add photos and we will match the paint, rims and add-ons. '
-            'Two to four photos from different sides work well.',
+            'We found the ${_match!.car!.name}. Show it to us and we will match the paint, rims and add-ons.',
             style: AppTextStyles.bodyMedium,
           ),
           const SizedBox(height: 16),
-          PhotoCapturePanel(
-            photos: _photos,
-            onChanged: (p) => setState(() => _photos = p),
-            slots: const [CaptureSlot.frontLeft, CaptureSlot.left, CaptureSlot.rearRight, CaptureSlot.rear],
-            extrasLabel: 'Close-ups of rims or mods',
-            maxPhotos: 8,
-            source: widget.photoSource,
+          SegmentedButton<bool>(
+            segments: const [
+              ButtonSegment(value: false, label: Text('Photos'), icon: Icon(Icons.photo_camera)),
+              ButtonSegment(value: true, label: Text('Video'), icon: Icon(Icons.videocam)),
+            ],
+            selected: {_filming},
+            onSelectionChanged: _busy ? null : (s) => setState(() => _filming = s.first),
           ),
           const SizedBox(height: 16),
+          if (_filming)
+            VideoCapturePanel(video: _video, onChanged: (v) => setState(() => _video = v), source: _source)
+          else ...[
+            Text('Two to four photos from different sides work well.', style: AppTextStyles.bodyMedium),
+            const SizedBox(height: 16),
+            PhotoCapturePanel(
+              photos: _photos,
+              onChanged: (p) => setState(() => _photos = p),
+              slots: const [CaptureSlot.frontLeft, CaptureSlot.left, CaptureSlot.rearRight, CaptureSlot.rear],
+              extrasLabel: 'Close-ups of rims or mods',
+              source: _source,
+            ),
+          ],
+          const SizedBox(height: 16),
           _errorText(),
-          _mainButton('Read my photos', _busy || _photos.isEmpty ? null : _read),
+          if (_uploaded != null) ...[
+            LinearProgressIndicator(value: _uploaded! < 1 ? _uploaded : null, color: AppColors.gold),
+            const SizedBox(height: 12),
+          ],
+          _mainButton(
+            _filming ? 'Read my video' : 'Read my photos',
+            _busy || (_filming ? _video == null : _photos.isEmpty) ? null : _read,
+          ),
           TextButton(
             onPressed: _busy ? null : () => _review(const BuildSpec(), const []),
             child: const Text('Skip photos and choose myself'),

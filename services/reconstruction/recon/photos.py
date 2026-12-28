@@ -20,6 +20,8 @@ class Photo:
     focal_px: float
     focal_known: bool
     slot: str | None = None  # guided position, e.g. "front_left"
+    from_video: bool = False  # then neighbours in the list are neighbours in the walk
+    turned: float = 0.0  # video: how far the backdrop had slid by then, + towards the car's own left
 
     @property
     def size(self):

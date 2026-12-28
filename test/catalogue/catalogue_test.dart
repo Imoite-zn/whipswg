@@ -34,6 +34,13 @@ class _Gallery implements PhotoSource {
   Future<List<Uint8List>> galleryMany() async => [_png, _png];
   @override
   Future<List<Uint8List>> recoverLost() async => [];
+  @override
+  Future<CaptureVideo?> recordVideo() async =>
+      CaptureVideo(name: 'walk.mp4', bytes: 3, open: () => Stream.value([1, 2, 3]));
+  @override
+  Future<CaptureVideo?> galleryVideo() async => null;
+  @override
+  Future<CaptureVideo?> recoverLostVideo() async => null;
 }
 
 /// Answers like the real service, and remembers what it was asked to build.
@@ -41,6 +48,7 @@ class _Service {
   final specs = <Map<String, dynamic>>[];
   String match = 'exact';
   bool failBuilds = false;
+  String upload = '';
 
   late final api = CatalogueApi(ServiceClient(baseUrl: 'http://svc', client: MockClient(_answer)));
 
@@ -62,6 +70,7 @@ class _Service {
       });
     }
     if (r.url.path.endsWith('/read-photos')) {
+      upload = latin1.decode(r.bodyBytes);
       return json({
         'reader': 'vision',
         'certainty': <String, String>{},
@@ -205,6 +214,19 @@ void main() {
     expect((car.brand, car.name, car.year, car.baseModelId), ('BMW', 'X7', 2024, 'bmw-x7'));
     expect(car.buildSpec!.addons, {'spoiler': 'spoiler_gt_wing', 'wheels': 'wheels_mesh'});
     expect((car.colorHex, car.modelUrl), ('#123456', '/v1/builds/${service.specs.length}.glb'));
+  });
+
+  testWidgets('a video can be read instead of photos', (tester) async {
+    await show(tester, AddCatalogueCarScreen(api: service.api, photoSource: _Gallery()));
+    await identify(tester);
+    await tester.tap(find.text('Video'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Record'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Read my video'));
+    await tester.pumpAndSettle();
+    expect(service.upload, contains('name="video"; filename="walk.mp4"'));
+    expect(find.text('viewer http://svc/v1/builds/1.glb'), findsOneWidget);
   });
 
   testWidgets('an unknown car can still be added by hand', (tester) async {

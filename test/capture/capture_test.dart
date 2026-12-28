@@ -24,6 +24,12 @@ class FakeSource implements PhotoSource {
   Future<List<Uint8List>> galleryMany() async => [pixel, pixel, pixel];
   @override
   Future<List<Uint8List>> recoverLost() async => const [];
+  @override
+  Future<CaptureVideo?> recordVideo() async => null;
+  @override
+  Future<CaptureVideo?> galleryVideo() async => null;
+  @override
+  Future<CaptureVideo?> recoverLostVideo() async => null;
 }
 
 void main() {
@@ -110,5 +116,10 @@ void main() {
     await tester.tap(find.text('Choose from gallery'));
     await tester.pumpAndSettle();
     expect(photos.where((p) => p.slot == CaptureSlot.rear).length, 1, reason: 'backing out keeps the photo');
+
+    await tester.ensureVisible(find.byTooltip('Choose from gallery'));
+    await tester.tap(find.byTooltip('Choose from gallery'));
+    await tester.pumpAndSettle();
+    expect(photos.length, 5, reason: 'nobody is asked for more than five');
   });
 }

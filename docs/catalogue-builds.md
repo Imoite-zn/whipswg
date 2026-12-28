@@ -5,7 +5,7 @@
 ## What the person sees
 
 1. **What car is it?** Make, model and year come first. Nothing else opens until they are filled in.
-2. **Show us your car.** Two to four photos, or skip.
+2. **Show us your car.** Two to four photos (never more than 5), or one short video. Or skip this step.
 3. **Check your car.** The 3D car appears with the paint, rims and add-ons we found. Every one can be corrected.
 4. **Garage and mod builder.** Colours and tint change at once. New parts take a moment to load.
 
@@ -35,7 +35,7 @@ Why not save a finished GLB per person? A thousand X7 owners would need 19 GB of
 
 ```
 GLB from an artist ──prepare (once)──> clean base model + measurements
-photos ──read──> build spec ──build──> finished GLB ──> 3D viewer
+photos or video ──read──> build spec ──build──> finished GLB ──> 3D viewer
 ```
 
 ### Prepare: the step that makes a model changeable

@@ -1,15 +1,16 @@
 """Routes for the catalogue approach: find a car, read photos, build."""
 import json
 
-from fastapi import APIRouter, Form, HTTPException, UploadFile
+from fastapi import APIRouter, File, Form, HTTPException, UploadFile
 from fastapi.concurrency import run_in_threadpool
 from fastapi.responses import FileResponse
 from pydantic import BaseModel
 
 from . import catalogue, features
-from .api import read_photos
+from .api import read_photos, save_video
 from .build import BuildSpec, build, build_id
 from .parts import PARTS, fits
+from .video import load_video
 
 router = APIRouter(prefix="/v1")
 public = APIRouter(prefix="/v1")
@@ -44,11 +45,23 @@ def match(make: str, model: str, trim: str = "", year: int | None = None):
     return {"match": how, "car": _describe(entry) if entry else None}
 
 
+VIDEO_STILLS = 8  # enough to see every side
+
+
 @router.post("/cars/{car_id}/read-photos")
-async def read(car_id: str, photos: list[UploadFile], slots: str = Form("[]")):
+async def read(car_id: str, photos: list[UploadFile] = File([]), video: UploadFile | None = File(None), slots: str = Form("[]")):
+    """Send photos or one walk-around video. Neither is kept."""
+    if video and photos:
+        raise HTTPException(422, "Send a video or photos, not both.")
     entry = await run_in_threadpool(_car, car_id)
-    opened = await read_photos(photos, slots)
-    # Photos are read in memory and never stored.
+    if video:
+        path = await save_video(video)
+        try:
+            opened = await run_in_threadpool(load_video, path, VIDEO_STILLS)
+        finally:
+            path.unlink(missing_ok=True)
+    else:
+        opened = await read_photos(photos, slots)
     return await run_in_threadpool(features.read, opened, entry.manifest, entry.name)
 
 

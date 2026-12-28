@@ -67,9 +67,11 @@
 		<string>UIInterfaceOrientationLandscapeRight</string>
 	</array>
 	<key>NSCameraUsageDescription</key>
-	<string>Take photos of your car to see it in 3D.</string>
+	<string>Take photos or a video of your car to see it in 3D.</string>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Your phone records sound with a video. RideSwg does not use the sound.</string>
 	<key>NSPhotoLibraryUsageDescription</key>
-	<string>Choose photos of your car to see it in 3D.</string>
+	<string>Choose photos or a video of your car to see it in 3D.</string>
 	<key>NSAppTransportSecurity</key>
 	<dict>
 		<key>NSAllowsLocalNetworking</key>

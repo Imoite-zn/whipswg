@@ -1,5 +1,6 @@
 import 'package:ride_swg/core/service/service_client.dart';
 import 'package:ride_swg/features/capture/data/capture_photo.dart';
+import 'package:ride_swg/features/capture/data/photo_source.dart';
 import 'package:ride_swg/features/catalogue/data/build_spec.dart';
 
 class AddonOption {
@@ -73,12 +74,24 @@ class CatalogueApi {
       photos: photos.files,
       fields: {'slots': photos.slotsJson},
     ) as Map<String, dynamic>;
-    return PhotoReading(
-      BuildSpec.fromJson(j['spec'])!,
-      (j['notes'] as List).cast<String>(),
-      colourOnly: j['reader'] == 'colour',
-    );
+    return _reading(j);
   }
+
+  /// The service looks at a few still pictures from the video, then deletes it.
+  Future<PhotoReading> readVideo(String carId, CaptureVideo video, {void Function(double done)? onProgress}) async =>
+      _reading(await client.uploadVideo(
+        '/v1/cars/$carId/read-photos',
+        stream: video.open(),
+        length: video.bytes,
+        name: video.name,
+        onProgress: onProgress,
+      ) as Map<String, dynamic>);
+
+  PhotoReading _reading(Map<String, dynamic> j) => PhotoReading(
+        BuildSpec.fromJson(j['spec'])!,
+        (j['notes'] as List).cast<String>(),
+        colourOnly: j['reader'] == 'colour',
+      );
 
   /// Returns the service link of the finished model.
   Future<String> build(String carId, BuildSpec spec) async {

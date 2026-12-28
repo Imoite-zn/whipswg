@@ -242,6 +242,18 @@ def test_find_read_and_build(client, tmp_path, monkeypatch):
     reading = client.post(f"/v1/cars/{car['id']}/read-photos", files=[("photos", ("a.jpg", buf.getvalue()))], data={"slots": '["front"]'})
     assert reading.status_code == 200
 
+    films = []
+
+    def stills(path, count):
+        films.append(path)
+        assert path.read_bytes() == b"film"
+        return [photo()]
+
+    monkeypatch.setattr("recon.routes_catalogue.load_video", stills)
+    filmed = client.post(f"/v1/cars/{car['id']}/read-photos", files={"video": ("a.mp4", b"film")})
+    assert filmed.status_code == 200 and filmed.json()["spec"] == reading.json()["spec"]
+    assert not films[0].exists()  # never kept
+
     made = client.post("/v1/builds", json={"car_id": car["id"], "spec": reading.json()["spec"]}).json()
     glb = client.get(made["model_url"])
     assert glb.status_code == 200 and glb.content[:4] == b"glTF"
