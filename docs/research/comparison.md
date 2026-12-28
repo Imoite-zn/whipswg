@@ -7,6 +7,7 @@ First comparison, 28 December 2026. Both used the BMW X7. **All photos were comp
 | Looks like | A car carved from clay, with smeared colours | The artist's model, unchanged in quality |
 | Shape error on the X7 | 5.7 cm on average, with 24 pictures from around the car | None added: the shape is the artist's |
 | What the person sends | One 25-second video, or 4 photos for a rough car | Nothing, or up to 5 photos or a video to read the look |
+| Make and model | Correct the size and proportions (4 photos: 10.7 to 4.2 cm off) | Choose the 3D model |
 | Wait | About 10 seconds for photos, 50 to 90 for a video, plus the upload | About 0.1 seconds to build, plus the download |
 | Paint | Yes | Yes, with 5 finishes |
 | Rims, tint, carbon bonnet | No: it is one piece | Yes |

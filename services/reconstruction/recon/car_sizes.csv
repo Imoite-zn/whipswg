@@ -1,0 +1,8 @@
+make,model,year_from,year_to,length_mm,width_mm,height_mm,source
+BMW,M3,2021,2024,4794,1903,1433,BMW press data (G80)
+BMW,X7,2023,2026,5181,2000,1835,carexpert.com.au and carsguide.com.au
+Ford,Mustang,2018,2023,4789,1916,1387,carsguide.com.au (GT fastback)
+Nissan,GT-R,2017,2024,4710,1895,1370,carexpert.com.au and auto-data.net
+Porsche,911 Turbo S,2021,2025,4535,1900,1303,porsche.com
+Subaru,WRX STI,2015,2021,4595,1795,1475,carsguide.com.au and truedelta.com
+Toyota,Supra,1993,2002,4520,1810,1275,vehiclesizes.com and carsales.com.au (A80)

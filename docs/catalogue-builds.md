@@ -75,8 +75,10 @@ Either way the result is a suggestion that the person confirms. The app also lis
 Check first, without saving:
 
 ```bash
-python scripts/add_car.py x7.glb --make BMW --model X7 --trim M60i --years 2023-2026 --length 5.181 --dry-run
+python scripts/add_car.py x7.glb --make BMW --model X7 --trim M60i --years 2023-2026 --dry-run
 ```
+
+Make, model and year also look up the real size in `recon/car_sizes.csv`. It sets the scale and warns if the 3D file has the wrong proportions. For a car that is not listed, add it there or pass `--length`.
 
 Read the report: are there 4 hubs, and does each role have triangles? If a role is wrong, force it with `--set rims=some_material_name`. Then run it again without `--dry-run`.
 

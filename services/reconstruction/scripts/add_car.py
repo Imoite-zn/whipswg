@@ -1,6 +1,6 @@
 """Adds a car model to the catalogue.
 
-    python scripts/add_car.py x7.glb --make BMW --model X7 --trim M60i --years 2023-2026 --length 5.181
+    python scripts/add_car.py x7.glb --make BMW --model X7 --trim M60i --years 2023-2026
 
 It goes to the local folder, or to Supabase if SUPABASE_URL and
 SUPABASE_SERVICE_KEY are set. Use --dry-run to only look at the report.
@@ -12,6 +12,7 @@ import sys
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+from recon import car_sizes  # noqa: E402
 from recon.catalogue import CarEntry, make_id, open_catalogue  # noqa: E402
 from recon.errors import ReconstructionError  # noqa: E402
 from recon.prepare import ROLES, prepare  # noqa: E402
@@ -24,7 +25,7 @@ def main():
     ap.add_argument("--model", required=True)
     ap.add_argument("--trim", default="")
     ap.add_argument("--years", required=True, help="2023-2026, or one year")
-    ap.add_argument("--length", type=float, required=True, help="true length in metres, from the maker's data sheet")
+    ap.add_argument("--length", type=float, help="true length in metres. Only needed if the car is not in recon/car_sizes.csv")
     ap.add_argument("--yaw", type=float, help="turn the model by this many degrees so the nose faces +Z")
     ap.add_argument("--set", action="append", default=[], metavar="ROLE=NAME",
                     help=f"force a material or part name to a role ({', '.join(ROLES)}, none)")
@@ -36,8 +37,14 @@ def main():
         role, _, name = item.partition("=")
         overrides.setdefault(role, []).append(name)
     first, _, last = a.years.partition("-")
+    true = car_sizes.find(a.make, a.model, int(first))
+    length = a.length or (true and true.length)
+    if not length:
+        sys.exit("We do not know this car's size. Pass --length, or add it to recon/car_sizes.csv.")
     try:
-        data, manifest = prepare(a.glb.read_bytes(), a.length, a.yaw, overrides)
+        data, manifest = prepare(a.glb.read_bytes(), length, a.yaw, overrides)
+        if true:
+            manifest["warnings"] += car_sizes.problems(manifest["size_m"], true)
         credit = manifest["credit"]
         entry = CarEntry(id=make_id(a.make, a.model, a.trim, first), make=a.make, model=a.model, trim=a.trim,
                          year_from=int(first), year_to=int(last or first), glb_sha256=hashlib.sha256(data).hexdigest(),
