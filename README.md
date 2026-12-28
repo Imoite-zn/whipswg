@@ -1,17 +1,42 @@
-# ride_swg
+# RideSwg
 
-A new Flutter project.
+A car-modding app. You see your own car in 3D, change it, and take the build to a mechanic.
 
-## Getting Started
+This is part application, part research project, so every feature is written up in [docs/](docs/README.md): what it does, why it works that way, how well it does, and what is still open.
 
-This project is a starting point for a Flutter application.
+| Folder | What it is |
+|---|---|
+| `lib/` | The Flutter app |
+| `services/reconstruction/` | The 3D service (Python). Turns photos into something the app can show |
+| `docs/` | Feature guides, research notes, milestones |
 
-A few resources to get you started if this is your first Flutter project:
+## Run it
 
-- [Learn Flutter](https://docs.flutter.dev/get-started/learn-flutter)
-- [Write your first Flutter app](https://docs.flutter.dev/get-started/codelab)
-- [Flutter learning resources](https://docs.flutter.dev/reference/learning-resources)
+The app:
 
-For help getting started with Flutter development, view the
-[online documentation](https://docs.flutter.dev/), which offers tutorials,
-samples, guidance on mobile development, and a full API reference.
+```bash
+flutter pub get
+flutter run --dart-define=RECON_API_URL=http://localhost:8000
+```
+
+On the Android emulator, use `http://10.0.2.2:8000`: that is how the emulator reaches your computer. A real phone needs an `https` address.
+
+The 3D service (Python 3.12 or newer):
+
+```bash
+cd services/reconstruction
+python -m venv .venv && . .venv/bin/activate
+pip install -r requirements.txt
+python scripts/fetch_models.py
+uvicorn recon.api:create_app --factory --port 8000
+```
+
+## Test it
+
+```bash
+flutter test
+```
+
+```bash
+cd services/reconstruction && python -m pytest
+```
