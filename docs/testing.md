@@ -75,7 +75,8 @@ Sign in with any **Instant Log In** card, then tap **ADD CAR**.
 | 2 | Add it to the garage, open it, change the paint | The car changes colour |
 | 3 | The same video, entered as BMW X7, 2024 | A warning that it does not look like a BMW X7 |
 | 4 | The same video, entered as Honda Civic, 2019 | A list of Civic versions to choose from |
-| 5 | **A video of your own car** | This is the real test. Nobody has done it yet |
+| 5 | Add a car without scanning, paste a web link to a GLB file, and open it. Change the paint, then the rim colour under **Wheels & Stance** | Both change on the car. Rims cannot change on a scan, and the app says so |
+| 6 | **A video of your own car** | This is the real test. Nobody has done it yet |
 
 | # | Catalogue | You should see |
 |---|---|---|
