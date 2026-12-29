@@ -75,7 +75,7 @@ class _Service {
 }
 
 void main() {
-  setUp(() => ScanViewer.standIn = (v) => Text('viewer ${v.url} ${v.paintHex}'));
+  setUp(() => ScanViewer.standIn = (v) => Text('viewer ${v.url} ${v.paintHex} rims ${v.rimHex}'));
   tearDown(() => ScanViewer.standIn = null);
 
   Map<String, Object?> done(String id) =>
@@ -224,5 +224,31 @@ void main() {
     await tester.tap(find.byTooltip('Save Build to Garage'));
     await tester.pumpAndSettle();
     expect(garage.read(garageProvider).single.colorHex, '#1565C0');
+  });
+
+  testWidgets('a car from a GLB link changes paint and rims, and keeps both', (tester) async {
+    const link = 'https://cars.example/x7.glb';
+    final car = CarModel.demo.first.copyWith(modelUrl: link, colorHex: '#123456', isCustomUpload: true);
+    final garage = await show(tester, ModBuilderScreen(car: car), [car]);
+    expect(find.text('viewer $link #123456 rims null'), findsOneWidget);
+    await tester.tap(find.text('Bayside Racing Blue').last);
+    await tester.tap(find.text('WHEELS & STANCE'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.bySemanticsLabel('Rims Gold'));
+    await tester.pumpAndSettle();
+    expect(find.text('viewer $link #1565c0 rims #CFA94E'), findsOneWidget);
+    await tester.tap(find.byTooltip('Save Build to Garage'));
+    await tester.pumpAndSettle();
+    final saved = garage.read(garageProvider).single;
+    expect((saved.colorHex, saved.rimHex, saved.modelFile), ('#1565C0', '#CFA94E', link));
+  });
+
+  testWidgets('a scan says that its rims cannot change', (tester) async {
+    final car = CarModel.demo.first.copyWith(modelUrl: _url(_carId));
+    await show(tester, ModBuilderScreen(car: car), [car]);
+    await tester.tap(find.text('WHEELS & STANCE'));
+    await tester.pumpAndSettle();
+    expect(find.textContaining('one piece with the body'), findsOneWidget);
+    expect(find.bySemanticsLabel('Rims Gold'), findsNothing);
   });
 }

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
-import 'package:model_viewer_plus/model_viewer_plus.dart';
 import 'package:ride_swg/core/service/service_client.dart';
 import 'package:ride_swg/core/theme/app_theme.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
@@ -29,6 +28,8 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
 
   // ─── Active Customization State ───────────────────────────────────────────
   PaintColorOption _selectedPaint = PaintColorOption.curatedColors.first;
+  bool _paintAsked = false;
+  String? _rimHex;
   double _tintLevel = 20.0;
 
   BodyKitPackage _selectedBodyPackage = BodyKitPackage.packages[1]; // default to widebody
@@ -76,12 +77,13 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
     super.initState();
     _car = widget.car ?? CarModel.demo.first;
     _tabCtrl = TabController(length: 4, vsync: this);
-    if (_isScan) _selectedPaint = _paintNow();
+    _selectedPaint = _paintNow();
+    _rimHex = _car.rimHex;
   }
 
   bool get _isScan => Scan.idFrom(_car.modelUrl) != null;
 
-  /// A scanned car opens in its own colour, not in the demo one.
+  /// The car opens in its own colour, not in the demo one.
   PaintColorOption _paintNow() {
     final color = Color(0xFF000000 | int.parse(_car.colorHex.substring(1), radix: 16));
     return PaintColorOption.curatedColors.firstWhere(
@@ -99,9 +101,12 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
   }
 
   Future<void> _save() async {
-    if (_isScan) {
+    if (_isScan || _car.isCustomUpload) {
       final hex = (_selectedPaint.color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0').toUpperCase();
-      await ref.read(garageProvider.notifier).addCar(_car.copyWith(colorHex: '#$hex'));
+      await ref.read(garageProvider.notifier).addCar(_car.copyWith(
+            colorHex: '#$hex',
+            modelUrl: _rimHex == null ? _car.modelFile : '${_car.modelFile}#rims=${_rimHex!.substring(1)}',
+          ));
       if (!mounted) return;
     }
     ScaffoldMessenger.of(context).showSnackBar(
@@ -148,6 +153,8 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
           _ModelViewerPanel(
             car: _car,
             paintOption: _selectedPaint,
+            paintAsked: _paintAsked,
+            rimHex: _rimHex,
             tintLevel: _tintLevel,
             cameraOrbit: _cameraOrbit,
             activeCameraIndex: _activeCameraIndex,
@@ -205,7 +212,10 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
                       // Tab 1: Paint & Wrap
                       PaintWrapSelector(
                         selectedPaint: _selectedPaint,
-                        onSelectPaint: (p) => setState(() => _selectedPaint = p),
+                        onSelectPaint: (p) => setState(() {
+                          _selectedPaint = p;
+                          _paintAsked = true;
+                        }),
                         tintLevel: _tintLevel,
                         onTintChanged: (t) => setState(() => _tintLevel = t),
                       ),
@@ -219,9 +229,20 @@ class _ModBuilderScreenState extends ConsumerState<ModBuilderScreen>
                       ),
 
                       // Tab 3: Wheels & Stance
-                      _WheelsPanel(
-                        selectedWheel: _selectedWheel,
-                        onSelectWheel: (w) => setState(() => _selectedWheel = w),
+                      Column(
+                        children: [
+                          _RimColour(
+                            selected: _rimHex,
+                            isScan: _isScan,
+                            onSelect: (hex) => setState(() => _rimHex = hex),
+                          ),
+                          Expanded(
+                            child: _WheelsPanel(
+                              selectedWheel: _selectedWheel,
+                              onSelectWheel: (w) => setState(() => _selectedWheel = w),
+                            ),
+                          ),
+                        ],
                       ),
 
                       // Tab 4: Exhaust
@@ -330,6 +351,8 @@ class _ModelViewerPanel extends StatelessWidget {
   const _ModelViewerPanel({
     required this.car,
     required this.paintOption,
+    required this.paintAsked,
+    required this.rimHex,
     required this.tintLevel,
     required this.cameraOrbit,
     required this.activeCameraIndex,
@@ -339,6 +362,8 @@ class _ModelViewerPanel extends StatelessWidget {
 
   final CarModel car;
   final PaintColorOption paintOption;
+  final bool paintAsked;
+  final String? rimHex;
   final double tintLevel;
   final String cameraOrbit;
   final int activeCameraIndex;
@@ -390,33 +415,21 @@ class _ModelViewerPanel extends StatelessWidget {
           ),
 
           // Interactive 3D Model
-          if (Scan.idFrom(car.modelUrl) != null)
-            ScanViewer(
-              url: ServiceClient().resolve(car.modelUrl),
-              label: car.fullName,
-              orbit: cameraOrbit,
-              paintHex: '#${(paintOption.color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
-              roughness: switch (paintOption.finish) {
-                PaintFinish.matte => 0.8,
-                PaintFinish.satin || PaintFinish.carbonWrap => 0.6,
-                _ => 0.35,
-              },
-            )
-          else
-            ModelViewer(
-              key: ValueKey('${car.id}_$cameraOrbit'),
-              src: car.modelUrl,
-              alt: car.fullName,
-              autoRotate: activeCameraIndex == 0,
-              cameraControls: true,
-              cameraOrbit: cameraOrbit,
-              shadowIntensity: 1.0,
-              shadowSoftness: 0.8,
-              exposure: 1.25,
-              backgroundColor: Colors.transparent,
-              autoPlay: true,
-              ar: false,
-            ),
+          ScanViewer(
+            url: ServiceClient().resolve(car.modelFile),
+            label: car.fullName,
+            orbit: cameraOrbit,
+            paintHex: '#${(paintOption.color.toARGB32() & 0xFFFFFF).toRadixString(16).padLeft(6, '0')}',
+            rimHex: rimHex,
+            asked: paintAsked,
+            spin: activeCameraIndex == 0 && Scan.idFrom(car.modelFile) == null,
+            exposure: Scan.idFrom(car.modelFile) == null ? 1.25 : 1,
+            roughness: switch (paintOption.finish) {
+              PaintFinish.matte => 0.8,
+              PaintFinish.satin || PaintFinish.carbonWrap => 0.6,
+              _ => 0.35,
+            },
+          ),
 
           // Active wrap/paint badge
           Positioned(
@@ -652,6 +665,69 @@ class _StatDivider extends StatelessWidget {
 }
 
 // ─── Wheels Panel with Bolt Pattern & Offsets ────────────────────────────────
+
+class _RimColour extends StatelessWidget {
+  const _RimColour({required this.selected, required this.isScan, required this.onSelect});
+
+  final String? selected;
+  final bool isScan;
+  final ValueChanged<String> onSelect;
+
+  static const _colours = {
+    'White': '#F5F5F0',
+    'Silver': '#B0BEC5',
+    'Grey': '#6C7A89',
+    'Black': '#0D0D0D',
+    'Red': '#D62828',
+    'Orange': '#FF6F00',
+    'Gold': '#CFA94E',
+    'Blue': '#1565C0',
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 0),
+      child: isScan
+          ? Text(
+              'Rims cannot be recoloured on a scan: they are one piece with the body.',
+              style: AppTextStyles.bodySmall,
+            )
+          : SizedBox(
+              height: 40,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                children: [
+                  Center(child: Text('Rim colour', style: AppTextStyles.bodyMedium)),
+                  const SizedBox(width: 12),
+                  for (final MapEntry(key: name, value: hex) in _colours.entries)
+                    Semantics(
+                      button: true,
+                      selected: hex == selected,
+                      label: 'Rims $name',
+                      child: GestureDetector(
+                        onTap: () => onSelect(hex),
+                        child: Container(
+                          width: 36,
+                          height: 36,
+                          margin: const EdgeInsets.only(right: 10),
+                          decoration: BoxDecoration(
+                            shape: BoxShape.circle,
+                            color: Color(0xFF000000 | int.parse(hex.substring(1), radix: 16)),
+                            border: Border.all(
+                              color: hex == selected ? AppColors.gold : AppColors.border,
+                              width: hex == selected ? 3 : 1,
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ),
+    );
+  }
+}
 
 class _WheelsPanel extends StatelessWidget {
   const _WheelsPanel({

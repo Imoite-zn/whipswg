@@ -31,6 +31,16 @@ class CarModel {
   final List<String> multiAnglePhotos;
   final bool isCustomUpload;
 
+  /// The chosen rim colour, as #RRGGBB. It is kept at the end of [modelUrl]
+  /// ("car.glb#rims=CFA94E"), so the live database needs no new column.
+  String? get rimHex {
+    final hex = RegExp(r'#rims=([0-9A-F]{6})$').firstMatch(modelUrl)?.group(1);
+    return hex == null ? null : '#$hex';
+  }
+
+  /// [modelUrl] without the rim colour.
+  String get modelFile => modelUrl.replaceFirst(RegExp(r'#rims=[0-9A-F]{6}$'), '');
+
   String get fullName => '$year $brand $name';
 
   Map<String, dynamic> toSupabaseMap({String? userId, String? userEmail}) {

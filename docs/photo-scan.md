@@ -105,9 +105,28 @@ python scripts/benchmark.py --set walk24
 
 - **Fine detail.** Outlines cannot show grilles, door gaps, lights or the inside of a wheel. It looks like a car carved from clay with the photo's colours on it.
 - **Separate parts.** Rims, glass and doors are one piece with the body. Only the paint can be recoloured, and on a black car the tyres change with it.
+- **Rim colour.** For the same reason, the app says that a scan's rims cannot be recoloured, instead of offering a button that does nothing.
 - **Turning back or stopping halfway.** One full lap from the front is needed. Two laps work only if the walk can be followed.
 - **Thin parts.** The cut-out network lost most of a rear wing. Such scans are refused with a message.
 - **Hidden undersides.** The space under the car is filled in.
+
+## Recolouring a car that was not scanned
+
+**ADD CAR > Add a car without scanning** can also open a finished GLB file from a web link. The mod builder recolours its paint and rims.
+
+| Part | How the app finds it | Why |
+|---|---|---|
+| Paint | By material name: "car paint", then "paint", then "body" or "exterior" | Artists name things their own way |
+| Rims | By shape name ("wheel", "rim", "alloy"), and only if the shape is low and at the side of the car | The BMW X7's rims share one "black" material with its grille and dashboard. Colouring that material would colour all of them, so each rim gets its own copy |
+
+If a part cannot be found, the viewer says so. The code is in `scan_viewer.dart`.
+
+- **Good to know:** the car opens in the base colour picked when it was added. That starts as red.
+- **Saved:** both colours. The rim colour is kept at the end of the model link (`#rims=CFA94E`), so the live database needs no change.
+- **Weak spot:** the 3D viewer has no official way to split a shared material, so finding rims reads its internal scene. Check rims again after updating the viewer. Tested with 4.0.0 in the browser, and with the copy inside `model_viewer_plus` 1.10.0 that phones use.
+- **Not changed in 3D:** window tint, wheel styles, body kits and exhausts. Here they only change the price and spec sheet. The catalogue branch does show tint, wheels and add-ons.
+
+**What went wrong before:** only scans could be recoloured. For any other file, the chosen colour reached the glow behind the car and nothing else.
 
 ## Not tested
 

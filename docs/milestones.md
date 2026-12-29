@@ -14,7 +14,8 @@
 - **Release builds on Android had no internet permission.** The app would have worked in development and failed once installed. Added to the main manifest.
 - **The asset folders named in `pubspec.yaml` did not exist** in a fresh copy. They now do.
 - **Make and model could be left empty** when adding a car, because the form only checked the last page. Each page is now checked before moving on.
-- **The mod builder said "saved" without saving.** Scanned cars now really save their paint. Other cars still only show the message.
+- **The mod builder said "saved" without saving.** Scanned cars now really save their paint, and so do cars you add yourself. The six demo cars still only show the message.
+- **Paint and rims did not change on a car opened from a GLB file.** Only the glow behind it did. Both now change and are saved. [How it works](photo-scan.md#recolouring-a-car-that-was-not-scanned)
 
 ## Next for the scan
 
