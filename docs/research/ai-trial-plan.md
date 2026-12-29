@@ -2,7 +2,7 @@
 
 **In one line:** find out, for under $10, whether AI can turn four photos of a real car into a better 3D model than our scan.
 
-**Status: planned, not started.** Written 28 December 2026.
+**Status: skipped on 29 December 2026, to keep costs down.** We do not own a suitable graphics card, and the scan and catalogue do not need one. Nothing was built or spent. The plan is kept in case that changes.
 
 ## The question
 
