@@ -45,5 +45,5 @@ Their code is Apache-2.0. If we copy any, we must keep their `NOTICE` and credit
 ## Suggested order
 
 1. **Photo pixels as the skin, plus the nudge and the outline check** (ideas 2 to 4). No new cost, and it helps every scan.
-2. **Trial Pixal3D on a rented graphics card** with the same real car we use for the scan and catalogue comparison. Keep it as a third approach on its own branch, so the comparison stays fair.
+2. **Trial Pixal3D.** Skipped on 29 December 2026 to keep costs down. See the [trial plan](ai-trial-plan.md).
 3. **Wraps** on the catalogue branch, where the car is already clean.

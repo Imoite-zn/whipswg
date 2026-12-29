@@ -5,7 +5,7 @@
 | 0 | Photo and video capture, upload and service shell, shared by both approaches | Done. Not yet run on a real phone |
 | 1A | Scan: photos to a 3D model | In progress on `claude/compassionate-bohr-wwn84m` |
 | 1B | Catalogue: make and model to a modified 3D model | Built and tested on `claude/catalogue-base-mods`. Not yet run on a phone, with real car photos or on the live database |
-| 1C | AI shape: four photos to a detailed 3D model, on its own branch | [Planned](research/ai-trial-plan.md), not started |
+| 1C | AI shape: four photos to a detailed 3D model, on its own branch | Skipped to keep costs down. [Plan kept](research/ai-trial-plan.md) |
 | 2 | Compare both on the same real car video, then choose or combine | Needs one 25-second video of a real car |
 | 3 | Go live: host the service on https, check each person's Supabase login, limit use per person | Not started |
 
