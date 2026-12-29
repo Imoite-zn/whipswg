@@ -4,6 +4,14 @@
 
 You need [Git](https://git-scm.com), [Flutter](https://docs.flutter.dev/get-started/install) (we used 3.44.8), Chrome, and [Python](https://www.python.org/downloads/) 3.12 or newer.
 
+**Check your Python first.** It must say 3.12 or newer:
+
+```bash
+python3 --version
+```
+
+If it is older, use [these steps](#your-python-is-too-old) in place of the `venv` and `pip install` lines below.
+
 ## 1. Get both branches, in two folders
 
 ```bash
@@ -104,9 +112,25 @@ Then run the app command from above without `-d chrome`. Use 8001 for the catalo
 | Problem | Fix |
 |---|---|
 | The app says it cannot reach the 3D service | Check that its terminal is still running, and that the port matches (8000 scan, 8001 catalogue) |
+| `No matching distribution found for fastapi==0.169.1` | [Your Python is too old](#your-python-is-too-old) |
 | The catalogue finds no cars | Run the `add_car.py` line, in the catalogue folder |
 | "No cut-out model" | Run `python scripts/fetch_models.py` |
 | A scan takes minutes | Normal on a slower computer. Ours took about a minute with 4 cores |
+
+### Your Python is too old
+
+These steps get Python 3.12 just for this project and leave the one on your computer alone. Run them in `services/reconstruction`.
+
+```bash
+python3 -m venv .venv && . .venv/bin/activate
+pip install uv
+uv venv --python 3.12 .venv312
+uv pip install --python .venv312 -r requirements-scan.txt
+. .venv312/bin/activate
+python --version
+```
+
+For the catalogue, use `requirements-catalogue.txt`. The last line must say 3.12. Then carry on from `python scripts/fetch_models.py`. **In every new terminal, activate `.venv312`, not `.venv`.** On Windows that is `.venv312\Scripts\activate`.
 
 ## What we checked
 
