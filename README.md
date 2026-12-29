@@ -12,6 +12,8 @@ This is part application, part research project, so every feature is written up 
 
 ## Run it
 
+To compare the scan and the catalogue side by side, follow [Try both branches yourself](docs/testing.md).
+
 The app:
 
 ```bash

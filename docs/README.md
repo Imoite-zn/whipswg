@@ -4,6 +4,7 @@ Start here. Each guide opens with one plain sentence, then goes deeper.
 
 | Read this | To learn |
 |---|---|
+| [Try both branches yourself](testing.md) | How to run the scan and the catalogue side by side, and what to try |
 | [Milestones](milestones.md) | What is done, what is next, what is risky |
 | [Two ways to get a 3D car](research/two-approaches.md) | Why there are two branches, and what else we considered |
 | [First comparison](research/comparison.md) | Scan and catalogue side by side, with numbers |
