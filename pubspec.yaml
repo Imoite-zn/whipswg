@@ -21,6 +21,7 @@ dependencies:
 
   # 3D Model Viewer
   model_viewer_plus: ^1.10.0
+  webview_flutter: ^4.14.1
 
   # State Management
   flutter_riverpod: ^2.6.1

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter_animate/flutter_animate.dart';
 import 'package:model_viewer_plus/model_viewer_plus.dart';
+import 'package:webview_flutter/webview_flutter.dart';
 import 'package:ride_swg/core/theme/app_theme.dart';
 import 'package:ride_swg/features/garage/data/car_model.dart';
 import 'package:ride_swg/features/mod_builder/data/mod_options_data.dart';
@@ -296,7 +297,7 @@ class _TopBar extends StatelessWidget {
 
 // ─── 3D Model Viewer Panel with Custom Lighting & Orbit Controls ─────────────
 
-class _ModelViewerPanel extends StatelessWidget {
+class _ModelViewerPanel extends StatefulWidget {
   const _ModelViewerPanel({
     required this.car,
     required this.paintOption,
@@ -316,6 +317,70 @@ class _ModelViewerPanel extends StatelessWidget {
   final void Function(int index, String orbit) onSelectCamera;
 
   @override
+  State<_ModelViewerPanel> createState() => _ModelViewerPanelState();
+}
+
+class _ModelViewerPanelState extends State<_ModelViewerPanel> {
+  WebViewController? _webController;
+  bool _modelLoaded = false;
+
+  /// Convert a Flutter [Color] to a CSS hex string (e.g. "#d62828").
+  String _colorToHex(Color color) {
+    final r = (color.r * 255).round().toRadixString(16).padLeft(2, '0');
+    final g = (color.g * 255).round().toRadixString(16).padLeft(2, '0');
+    final b = (color.b * 255).round().toRadixString(16).padLeft(2, '0');
+    return '#$r$g$b';
+  }
+
+  /// Push the current paint color into the 3D model's materials via JS.
+  Future<void> _applyColor(Color color) async {
+    if (_webController == null || !_modelLoaded) return;
+    final hex = _colorToHex(color);
+    await _webController!.runJavaScript('''
+      (function() {
+        const mv = document.querySelector("#car-viewer");
+        if (!mv || !mv.model) return;
+        const mats = mv.model.materials;
+        for (let i = 0; i < mats.length; i++) {
+          const name = mats[i].name.toLowerCase();
+          // Target paint/body materials — adjust these keywords to match
+          // your GLB's material names. Log them first with:
+          //   mats.forEach(m => console.log(m.name));
+          if (name.includes("paint") || name.includes("body")
+              || name.includes("car") || name.includes("exterior")
+              || name.includes("shell") || name.includes("color")) {
+            mats[i].pbrMetallicRoughness.setBaseColorFactor("$hex");
+          }
+        }
+        // Fallback: if no named material matched, color ALL materials
+        // (useful for single-material placeholder models like Astronaut.glb)
+        let matched = false;
+        for (let i = 0; i < mats.length; i++) {
+          const name = mats[i].name.toLowerCase();
+          if (name.includes("paint") || name.includes("body")
+              || name.includes("car") || name.includes("exterior")
+              || name.includes("shell") || name.includes("color")) {
+            matched = true;
+            break;
+          }
+        }
+        if (!matched && mats.length > 0) {
+          mats[0].pbrMetallicRoughness.setBaseColorFactor("$hex");
+        }
+      })();
+    ''');
+  }
+
+  @override
+  void didUpdateWidget(covariant _ModelViewerPanel oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    // When the user picks a new paint color, push it to the 3D model
+    if (oldWidget.paintOption.color != widget.paintOption.color) {
+      _applyColor(widget.paintOption.color);
+    }
+  }
+
+  @override
   Widget build(BuildContext context) {
     return Container(
       height: 250,
@@ -324,12 +389,12 @@ class _ModelViewerPanel extends StatelessWidget {
         color: AppColors.cardBg,
         borderRadius: BorderRadius.circular(20),
         border: Border.all(
-          color: paintOption.color.withValues(alpha: 0.4),
+          color: widget.paintOption.color.withValues(alpha: 0.4),
           width: 1,
         ),
         boxShadow: [
           BoxShadow(
-            color: paintOption.color.withValues(alpha: 0.25),
+            color: widget.paintOption.color.withValues(alpha: 0.25),
             blurRadius: 30,
             offset: const Offset(0, 10),
           ),
@@ -343,7 +408,7 @@ class _ModelViewerPanel extends StatelessWidget {
             decoration: BoxDecoration(
               gradient: RadialGradient(
                 colors: [
-                  paintOption.color.withValues(alpha: 0.18),
+                  widget.paintOption.color.withValues(alpha: 0.18),
                   AppColors.surfaceElevated,
                   AppColors.background,
                 ],
@@ -355,24 +420,57 @@ class _ModelViewerPanel extends StatelessWidget {
           // Ground reflection grid
           Positioned.fill(
             child: CustomPaint(
-              painter: _StudioFloorPainter(accentColor: paintOption.color),
+              painter: _StudioFloorPainter(accentColor: widget.paintOption.color),
             ),
           ),
 
-          // Interactive 3D Model
+          // Interactive 3D Model with JS color control
           ModelViewer(
-            key: ValueKey('${car.id}_$cameraOrbit'),
-            src: car.modelUrl,
-            alt: car.fullName,
-            autoRotate: activeCameraIndex == 0,
+            id: 'car-viewer',
+            key: ValueKey(widget.car.id),
+            src: widget.car.modelUrl,
+            alt: widget.car.fullName,
+            autoRotate: widget.activeCameraIndex == 0,
             cameraControls: true,
-            cameraOrbit: cameraOrbit,
+            cameraOrbit: widget.cameraOrbit,
             shadowIntensity: 1.0,
             shadowSoftness: 0.8,
             exposure: 1.25,
             backgroundColor: Colors.transparent,
             autoPlay: true,
             ar: false,
+            relatedJs: '''
+              const mv = document.querySelector("#car-viewer");
+              if (mv) {
+                mv.addEventListener("load", () => {
+                  window.__carModelReady = true;
+                  // Debug: log all material names in this GLB
+                  if (mv.model) {
+                    const names = [];
+                    for (let i = 0; i < mv.model.materials.length; i++) {
+                      names.push(i + ": " + mv.model.materials[i].name);
+                    }
+                    document.title = "MATS:" + names.join("|");
+                  }
+                });
+              }
+            ''',
+            onWebViewCreated: (controller) {
+              _webController = controller;
+              // Apply the initial paint color once the model finishes loading
+              Future.delayed(const Duration(milliseconds: 2000), () {
+                if (mounted) {
+                  _modelLoaded = true;
+                  // Debug: read material names from page title
+                  controller.getTitle().then((title) {
+                    if (title != null && title.startsWith('MATS:')) {
+                      debugPrint('🎨 GLB Materials: ${title.substring(5).replaceAll("|", "\n  ")}');
+                    }
+                  });
+                  _applyColor(widget.paintOption.color);
+                }
+              });
+            },
           ),
 
           // Active wrap/paint badge
@@ -384,7 +482,7 @@ class _ModelViewerPanel extends StatelessWidget {
               decoration: BoxDecoration(
                 color: AppColors.background.withValues(alpha: 0.85),
                 borderRadius: BorderRadius.circular(8),
-                border: Border.all(color: paintOption.color.withValues(alpha: 0.6)),
+                border: Border.all(color: widget.paintOption.color.withValues(alpha: 0.6)),
               ),
               child: Row(
                 mainAxisSize: MainAxisSize.min,
@@ -393,13 +491,13 @@ class _ModelViewerPanel extends StatelessWidget {
                     width: 10,
                     height: 10,
                     decoration: BoxDecoration(
-                      color: paintOption.color,
+                      color: widget.paintOption.color,
                       shape: BoxShape.circle,
                     ),
                   ),
                   const SizedBox(width: 6),
                   Text(
-                    '${paintOption.name} • ${tintLevel.round()}% Tint',
+                    '${widget.paintOption.name} • ${widget.tintLevel.round()}% Tint',
                     style: const TextStyle(
                       color: Colors.white,
                       fontSize: 10,
@@ -418,13 +516,13 @@ class _ModelViewerPanel extends StatelessWidget {
             right: 10,
             child: Row(
               mainAxisAlignment: MainAxisAlignment.center,
-              children: cameraAngles.asMap().entries.map((entry) {
+              children: widget.cameraAngles.asMap().entries.map((entry) {
                 final idx = entry.key;
                 final data = entry.value;
-                final isActive = idx == activeCameraIndex;
+                final isActive = idx == widget.activeCameraIndex;
 
                 return GestureDetector(
-                  onTap: () => onSelectCamera(idx, data['orbit']!),
+                  onTap: () => widget.onSelectCamera(idx, data['orbit']!),
                   child: Container(
                     margin: const EdgeInsets.symmetric(horizontal: 4),
                     padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
